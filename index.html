@@ -589,13 +589,13 @@
           <!-- KPI 4: Saldo Caixa (Hero Accent Card - Adm Only) -->
           <div class="adm-only kpi-card bg-gradient-to-br from-obsidian-900 via-obsidian-950 to-emerald-950 p-5 rounded-2xl border border-emerald-500/30 shadow-card text-white relative overflow-hidden">
             <div class="absolute -right-6 -bottom-6 w-28 h-28 rounded-full bg-emerald-500/15 blur-xl pointer-events-none"></div>
-            <div class="flex items-start justify-between relative">
-              <div class="min-w-0">
+            <div class="flex items-start justify-between gap-2.5 relative">
+              <div class="min-w-0 flex-1">
                 <p class="text-[11px] font-bold text-emerald-300/80 uppercase tracking-wider">Saldo Atual em Caixa</p>
-                <h3 id="kpi-saldo" class="text-2xl sm:text-3xl font-extrabold font-mono tabular-nums text-emerald-400 mt-1.5 truncate">R$ 0,00</h3>
-                <p id="kpi-saldo-mes" class="text-xs text-slate-300 mt-1.5 truncate">Resultado do mês: R$ 0,00</p>
+                <h3 id="kpi-saldo" class="text-xl sm:text-2xl font-extrabold font-mono tabular-nums tracking-tight text-emerald-400 mt-1.5 whitespace-nowrap">R$ 0,00</h3>
+                <p id="kpi-saldo-mes" class="text-xs text-slate-300 mt-1.5">Resultado do mês: R$ 0,00</p>
               </div>
-              <div class="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center text-lg border border-emerald-400/30 shrink-0">
+              <div class="w-10 h-10 rounded-2xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center text-base border border-emerald-400/30 shrink-0">
                 <i class="fa-solid fa-wallet"></i>
               </div>
             </div>
@@ -930,9 +930,9 @@
               <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Ano Base</label>
               <select id="pag-ano" onchange="renderPagamentosGrid()" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono font-semibold bg-slate-50 focus:bg-white focus:border-emerald-500 outline-none"></select>
             </div>
-          </div>
-          <div class="flex items-center gap-4 text-xs font-semibold bg-slate-50 px-4 py-2.5 rounded-xl border border-slate-200/70">
+          <div class="flex flex-wrap items-center gap-3 sm:gap-4 text-xs font-semibold bg-slate-50 px-4 py-2.5 rounded-xl border border-slate-200/70">
             <span class="inline-flex items-center gap-1.5 text-emerald-700"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Pago</span>
+            <span class="inline-flex items-center gap-1.5 text-purple-700"><span class="w-2.5 h-2.5 rounded-full bg-purple-600"></span> Pago Parcial</span>
             <span class="inline-flex items-center gap-1.5 text-amber-700"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span> Pendente</span>
             <span class="inline-flex items-center gap-1.5 text-slate-500"><span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span> Isento</span>
             <span class="inline-flex items-center gap-1.5 text-sky-700"><span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span> Sem cobrança</span>
@@ -1806,6 +1806,7 @@
           <label class="block text-xs font-bold text-slate-600 mb-1.5">Situação do Pagamento</label>
           <select id="pag-status" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-bold outline-none focus:border-emerald-500">
             <option value="pago">✅ PAGO (Entra no Caixa)</option>
+            <option value="parcial">🌓 PAGO PARCIALMENTE (Entra no Caixa)</option>
             <option value="pendente">⏳ PENDENTE</option>
             <option value="isento">➖ ISENTO / BOLSISTA</option>
             <option value="sem_cobranca">🚫 MÊS SEM COBRANÇA</option>
@@ -2954,7 +2955,7 @@
       }
 
       const totalEntradasMensalidades = Object.values(state.pagamentos)
-        .filter(p => p.status === "pago")
+        .filter(p => p.status === "pago" || p.status === "parcial")
         .reduce((a, b) => a + Number(b.valor || 0), 0);
       const totalEntradasAvulsas = state.entradasAvulsas.reduce((a, b) => a + Number(b.valor || 0), 0);
       const totalEntradasGeral = totalEntradasMensalidades + totalEntradasAvulsas;
@@ -3377,7 +3378,7 @@
 
     function getCurrentTotalBalance() {
       const totalEntradasMensalidades = Object.values(state.pagamentos)
-        .filter(p => p.status === "pago")
+        .filter(p => p.status === "pago" || p.status === "parcial")
         .reduce((a, b) => a + Number(b.valor || 0), 0);
       const totalEntradasAvulsas = state.entradasAvulsas.reduce((a, b) => a + Number(b.valor || 0), 0);
       const totalSaidas = state.saidas.reduce((a, b) => a + Number(b.valor || 0), 0);
@@ -4846,7 +4847,7 @@
               const futureMesKey = `${anoRef}-${futureMesNum}`;
               const futureDocId = `${alunoId}_${futureMesKey}`;
               const existingFuture = state.pagamentos[futureDocId];
-              if (!existingFuture || existingFuture.status !== "pago") {
+              if (!existingFuture || (existingFuture.status !== "pago" && existingFuture.status !== "parcial")) {
                 batch.set(doc(db, "gestao_itf_pagamentos", futureDocId), {
                   alunoId,
                   alunoNome: aluno?.nome || "",
@@ -4891,7 +4892,7 @@
         if (a.status !== "inativo") return true;
         return MONTHS_PT.some(m => {
           const st = state.pagamentos[`${a.id}_${ano}-${m.num}`]?.status;
-          return st === "pago" || st === "desistiu" || st === "sem_cobranca";
+          return st === "pago" || st === "parcial" || st === "desistiu" || st === "sem_cobranca";
         });
       }).sort((a, b) => (a.nome || "").localeCompare(b.nome || ""));
       if (turmaFilter && turmaFilter !== "all") alunos = alunos.filter(a => a.turmaId === turmaFilter);
@@ -4906,15 +4907,18 @@
         const cells = MONTHS_PT.map(m => {
           const rec = state.pagamentos[`${al.id}_${ano}-${m.num}`];
           const st = rec?.status || "pendente";
+          const restante = Math.max(0, Number(al.mensalidade || 0) - Number(rec?.valor || 0));
           const badge = st === "pago"
             ? `<span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-emerald-500 text-white font-bold text-xs shadow-2xs" title="Pago: ${formatBRL(rec?.valor)}"><i class="fa-solid fa-check"></i></span>`
-            : st === "isento"
-              ? `<span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-200 text-slate-600 font-bold text-xs" title="Isento">—</span>`
-              : st === "sem_cobranca"
-                ? `<span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-sky-100 text-sky-700 font-bold text-xs" title="Mês sem cobrança"><i class="fa-solid fa-ban text-[10px]"></i></span>`
-                : st === "desistiu"
-                  ? `<span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-rose-100 text-rose-700 font-bold text-xs" title="Desistiu"><i class="fa-solid fa-door-open text-[10px]"></i></span>`
-                  : `<span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-amber-100 text-amber-700 hover:bg-amber-200 font-bold text-xs" title="Pendente"><i class="fa-regular fa-clock"></i></span>`;
+            : st === "parcial"
+              ? `<span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-purple-600 text-white font-bold text-xs shadow-2xs" title="Pago Parcial: ${formatBRL(rec?.valor)}${restante > 0 ? " • Restante: " + formatBRL(restante) : ""}"><i class="fa-solid fa-circle-half-stroke"></i></span>`
+              : st === "isento"
+                ? `<span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-200 text-slate-600 font-bold text-xs" title="Isento">—</span>`
+                : st === "sem_cobranca"
+                  ? `<span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-sky-100 text-sky-700 font-bold text-xs" title="Mês sem cobrança"><i class="fa-solid fa-ban text-[10px]"></i></span>`
+                  : st === "desistiu"
+                    ? `<span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-rose-100 text-rose-700 font-bold text-xs" title="Desistiu"><i class="fa-solid fa-door-open text-[10px]"></i></span>`
+                    : `<span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-amber-100 text-amber-700 hover:bg-amber-200 font-bold text-xs" title="Pendente"><i class="fa-regular fa-clock"></i></span>`;
           return `<td onclick="openPagamentoModal('${al.id}', '${m.num}', '${ano}')" class="py-2.5 px-1.5 text-center cursor-pointer hover:bg-slate-100/80 transition">${badge}</td>`;
         }).join("");
 
@@ -5113,7 +5117,7 @@
     };
 
     function computeYearlyBalance(ano) {
-      const allPags = Object.values(state.pagamentos).filter(p => p.status === "pago");
+      const allPags = Object.values(state.pagamentos).filter(p => p.status === "pago" || p.status === "parcial");
       const priorEntradasPags = allPags.filter(p => (p.mesKey || "") < `${ano}-01`).reduce((acc, p) => acc + Number(p.valor || 0), 0);
       const priorEntradasAvulsas = state.entradasAvulsas.filter(e => (e.data || "") < `${ano}-01-01`).reduce((acc, e) => acc + Number(e.valor || 0), 0);
       const priorSaidas = state.saidas.filter(s => (s.data || "") < `${ano}-01-01`).reduce((acc, s) => acc + Number(s.valor || 0), 0);
@@ -5166,7 +5170,7 @@
 
       const mesKey = `${ano}-${mes}`;
       const saidasMes = state.saidas.filter(s => (s.data || "").startsWith(mesKey));
-      const entradasPagsMes = Object.values(state.pagamentos).filter(p => p.status === "pago" && p.mesKey === mesKey);
+      const entradasPagsMes = Object.values(state.pagamentos).filter(p => (p.status === "pago" || p.status === "parcial") && p.mesKey === mesKey);
       const entradasAvulsasMes = state.entradasAvulsas.filter(e => (e.data || "").startsWith(mesKey));
 
       const totalEntradasMes = entradasPagsMes.reduce((a, b) => a + Number(b.valor || 0), 0)
@@ -5211,7 +5215,7 @@
           <div class="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50">
             <div class="min-w-0">
               <div class="flex items-center gap-1.5">
-                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600 uppercase">Mensalidade</span>
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${p.status === "parcial" ? "bg-purple-50 text-purple-700 border border-purple-200" : "bg-slate-100 text-slate-600"} uppercase">${p.status === "parcial" ? "Mensalidade (Parcial)" : "Mensalidade"}</span>
                 <p class="font-bold text-sm text-slate-800 truncate">${escapeHtml(p.alunoNome || "Aluno")}</p>
               </div>
               <p class="text-xs text-slate-400">${formatDateBR(p.dataPagamento)} • ${escapeHtml(p.forma || "PIX")}</p>
@@ -5259,7 +5263,7 @@
       const ativDetailEl = document.getElementById("kpi-atividades-detail");
       if (ativDetailEl) ativDetailEl.textContent = `Atividades: ${pctAtiv}% entregues`;
 
-      const entradasMes = Object.values(state.pagamentos).filter(p => p.status === "pago" && p.mesKey === mesKey).reduce((a, b) => a + Number(b.valor || 0), 0)
+      const entradasMes = Object.values(state.pagamentos).filter(p => (p.status === "pago" || p.status === "parcial") && p.mesKey === mesKey).reduce((a, b) => a + Number(b.valor || 0), 0)
         + state.entradasAvulsas.filter(e => (e.data || "").startsWith(mesKey)).reduce((a, b) => a + Number(b.valor || 0), 0);
       const saidasMes = state.saidas.filter(s => (s.data || "").startsWith(mesKey)).reduce((a, b) => a + Number(b.valor || 0), 0);
       const saldoGeral = getCurrentTotalBalance();
@@ -5285,20 +5289,26 @@
 
       const pendentes = alunosAtivos.filter(al => {
         const rec = state.pagamentos[`${al.id}_${mesKey}`];
-        return !rec || rec.status === "pendente";
+        return !rec || rec.status === "pendente" || rec.status === "parcial";
       });
       document.getElementById("badge-pendentes-count").textContent = pendentes.length;
       const pendEl = document.getElementById("dash-pendentes-list");
       pendEl.innerHTML = pendentes.length ? pendentes.map(al => {
         const t = state.turmas.find(tm => tm.id === al.turmaId);
+        const rec = state.pagamentos[`${al.id}_${mesKey}`];
+        const isParcial = rec?.status === "parcial";
+        const restante = isParcial ? Math.max(0, Number(al.mensalidade || 0) - Number(rec?.valor || 0)) : Number(al.mensalidade || 0);
         return `
           <div class="py-2.5 px-2 flex items-center justify-between">
             <div>
-              <p class="font-bold text-sm text-slate-800">${escapeHtml(al.nome)}</p>
+              <div class="flex items-center gap-1.5">
+                <p class="font-bold text-sm text-slate-800">${escapeHtml(al.nome)}</p>
+                ${isParcial ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">Parcial (${formatBRL(rec?.valor)})</span>` : ""}
+              </div>
               <p class="text-xs text-slate-400">${escapeHtml(t?.nome || "-")}</p>
             </div>
-            <button onclick="openPagamentoModal('${al.id}', '${mes}', '${ano}')" class="font-mono font-bold text-xs px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-emerald-600 text-amber-800 hover:text-white border border-amber-200 transition">
-              ${formatBRL(al.mensalidade)}
+            <button onclick="openPagamentoModal('${al.id}', '${mes}', '${ano}')" class="font-mono font-bold text-xs px-2.5 py-1 rounded-lg ${isParcial ? "bg-purple-50 hover:bg-purple-600 text-purple-800 hover:text-white border border-purple-200" : "bg-amber-50 hover:bg-emerald-600 text-amber-800 hover:text-white border border-amber-200"} transition" title="${isParcial ? "Saldo restante" : "Valor da mensalidade"}">
+              ${formatBRL(restante)}
             </button>
           </div>
         `;
@@ -5710,7 +5720,7 @@
         const monthRow = rows.find(r => r.mesNum === mes) || rows[0];
         const mesKey = `${ano}-${mes}`;
         const entradasPagsMes = Object.values(state.pagamentos)
-          .filter(p => p.status === "pago" && p.mesKey === mesKey);
+          .filter(p => (p.status === "pago" || p.status === "parcial") && p.mesKey === mesKey);
         const entradasAvulsasMes = state.entradasAvulsas
           .filter(e => (e.data || "").startsWith(mesKey))
           .sort((a, b) => (a.data || "").localeCompare(b.data || ""));
@@ -5806,10 +5816,10 @@
         const monthRow = rows.find(r => r.mesNum === mes) || rows[0];
         const mesKey = `${ano}-${mes}`;
         const entradasPagsRows = Object.values(state.pagamentos)
-          .filter(p => p.status === "pago" && p.mesKey === mesKey)
+          .filter(p => (p.status === "pago" || p.status === "parcial") && p.mesKey === mesKey)
           .map(p => ({
             data: p.dataPagamento || "",
-            origem: `Mensalidade — ${p.alunoNome || "Aluno"}`,
+            origem: `${p.status === "parcial" ? "Mensalidade Parcial" : "Mensalidade"} — ${p.alunoNome || "Aluno"}`,
             forma: p.forma || "PIX",
             valor: Number(p.valor || 0)
           }));
@@ -5977,6 +5987,11 @@
               const val = Number(rec.valor || 0);
               totalAluno += val;
               return fmtCompact(val);
+            }
+            if (rec && rec.status === "parcial") {
+              const val = Number(rec.valor || 0);
+              totalAluno += val;
+              return `${fmtCompact(val)} (P)`;
             }
             if (rec && rec.status === "isento") return "Isento";
             if (rec && rec.status === "sem_cobranca") return "S/ Cobr.";
