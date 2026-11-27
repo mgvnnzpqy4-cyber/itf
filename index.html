@@ -443,12 +443,12 @@
         </button>
       </div>
 
-      <div onclick="switchTab('caixa')" class="adm-only cursor-pointer w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-white hover:bg-emerald-50/60 border border-slate-200/90 hover:border-emerald-400 text-xs transition group" title="Ver fluxo de caixa completo">
-        <span class="flex items-center gap-2 font-semibold text-slate-600 group-hover:text-slate-900 whitespace-nowrap">
+      <div onclick="switchTab('caixa')" class="adm-only cursor-pointer w-full flex flex-col gap-1 px-3.5 py-2.5 rounded-xl bg-white hover:bg-emerald-50/60 border border-slate-200/90 hover:border-emerald-400 transition group" title="Ver fluxo de caixa completo">
+        <span class="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 group-hover:text-slate-800">
           <i class="fa-solid fa-wallet text-emerald-600"></i>
           <span>Saldo Atual</span>
         </span>
-        <span id="sidebar-current-balance" class="font-mono font-extrabold text-emerald-700 whitespace-nowrap">R$ 0,00</span>
+        <span id="sidebar-current-balance" class="font-mono font-extrabold text-base tabular-nums text-emerald-700 leading-tight truncate">R$ 0,00</span>
       </div>
 
       <div id="sync-status" class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200/80">
@@ -3095,7 +3095,7 @@
       const curBalEl = document.getElementById("sidebar-current-balance");
       if (curBalEl) {
         curBalEl.textContent = formatBRL(saldoAtualGeral);
-        curBalEl.className = `font-mono font-extrabold ${saldoAtualGeral >= 0 ? "text-emerald-700" : "text-rose-600"}`;
+        curBalEl.className = `font-mono font-extrabold text-base tabular-nums leading-tight truncate ${saldoAtualGeral >= 0 ? "text-emerald-700" : "text-rose-600"}`;
       }
 
       syncAllTurmaSelects();
