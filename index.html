@@ -443,12 +443,12 @@
         </button>
       </div>
 
-      <div onclick="switchTab('caixa')" class="adm-only cursor-pointer w-full flex flex-col gap-1 px-3.5 py-2.5 rounded-xl bg-white hover:bg-emerald-50/60 border border-slate-200/90 hover:border-emerald-400 transition group" title="Ver fluxo de caixa completo">
-        <span class="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 group-hover:text-slate-800">
+      <div onclick="switchTab('caixa')" class="adm-only cursor-pointer w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-white hover:bg-emerald-50/60 border border-slate-200/90 hover:border-emerald-400 text-xs transition group" title="Ver fluxo de caixa completo">
+        <span class="flex items-center gap-2 font-semibold text-slate-600 group-hover:text-slate-900 whitespace-nowrap">
           <i class="fa-solid fa-wallet text-emerald-600"></i>
           <span>Saldo Atual</span>
         </span>
-        <span id="sidebar-current-balance" class="font-mono font-extrabold text-base tabular-nums text-emerald-700 leading-tight truncate">R$ 0,00</span>
+        <span id="sidebar-current-balance" class="font-mono font-extrabold text-emerald-700 whitespace-nowrap">R$ 0,00</span>
       </div>
 
       <div id="sync-status" class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200/80">
@@ -918,8 +918,8 @@
 
       <!-- ==================== TAB 6: PAGAMENTOS MÊS A MÊS ==================== -->
       <section id="tab-pagamentos" class="tab-section hidden space-y-6">
-        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-card flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-          <div class="flex flex-wrap items-end gap-4">
+        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-card flex flex-wrap items-end justify-between gap-4">
+          <div class="flex flex-wrap items-end gap-4 flex-1">
             <div class="w-full sm:w-64">
               <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Filtrar Turma</label>
               <select id="pag-turma" onchange="renderPagamentosGrid()" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium bg-slate-50 focus:bg-white focus:border-emerald-500 outline-none">
@@ -929,6 +929,12 @@
             <div class="w-full sm:w-36">
               <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Ano Base</label>
               <select id="pag-ano" onchange="renderPagamentosGrid()" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono font-semibold bg-slate-50 focus:bg-white focus:border-emerald-500 outline-none"></select>
+            </div>
+            <div>
+              <button type="button" onclick="openBulkSemCobrancaModal()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition active:scale-[0.98]">
+                <i class="fa-solid fa-ban"></i>
+                <span>Mês sem Cobrança (Todos)</span>
+              </button>
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-3 sm:gap-4 text-xs font-semibold bg-slate-50 px-4 py-2.5 rounded-xl border border-slate-200/70">
@@ -1991,55 +1997,59 @@
     </div>
   </div>
 
-  <!-- Modal: Registrar Entrada Avulsa no Caixa -->
-  <div id="modal-entrada" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+  <!-- Modal: Aplicar Mês sem Cobrança para Todos os Alunos -->
+  <div id="modal-bulk-sem-cobranca" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
     <div class="modal-panel bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200/80 space-y-4 overflow-hidden">
       <div class="flex items-center justify-between border-b border-slate-100 pb-3.5">
         <div class="flex items-center gap-2.5">
-          <span class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><i class="fa-solid fa-arrow-trend-up"></i></span>
-          <h3 class="text-lg font-extrabold text-slate-900">Registrar Entrada no Caixa</h3>
+          <span class="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center"><i class="fa-solid fa-ban"></i></span>
+          <div>
+            <h3 class="text-lg font-extrabold text-slate-900">Mês sem Cobrança em Lote</h3>
+            <p class="text-xs text-slate-500">Aplique "Sem cobrança" para todos os alunos ativos no mês.</p>
+          </div>
         </div>
-        <button onclick="closeModal('modal-entrada')" class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+        <button onclick="closeModal('modal-bulk-sem-cobranca')" class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
       </div>
-      <form onsubmit="handleSaveEntrada(event)" class="space-y-4">
-        <div class="min-w-0">
-          <label class="block text-xs font-bold text-slate-600 mb-1.5">Descrição da Entrada *</label>
-          <input type="text" id="entrada-descricao" required placeholder="Ex: Venda de Doboks / Doação / Taxa de Exame" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20">
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <form onsubmit="handleSaveBulkSemCobranca(event)" class="space-y-4">
+        <div class="grid grid-cols-2 gap-3">
           <div class="min-w-0">
-            <label class="block text-xs font-bold text-slate-600 mb-1.5">Valor (R$) *</label>
-            <input type="number" step="0.01" min="0.01" id="entrada-valor" required placeholder="0.00" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono font-bold text-emerald-700 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20">
-          </div>
-          <div class="min-w-0">
-            <label class="block text-xs font-bold text-slate-600 mb-1.5">Data *</label>
-            <input type="date" id="entrada-data" required class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20">
-          </div>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1.5">Categoria</label>
-            <select id="entrada-categoria" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500">
-              <option value="Uniformes / Materiais">Uniformes / Materiais</option>
-              <option value="Eventos / Exame de Faixa">Eventos / Exame de Faixa</option>
-              <option value="Doação / Patrocínio">Doação / Patrocínio</option>
-              <option value="Matrícula / Taxa Avulsa">Matrícula / Taxa Avulsa</option>
-              <option value="Outras Receitas">Outras Receitas</option>
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">Mês *</label>
+            <select id="bulk-sc-mes" required class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold outline-none focus:border-sky-500">
+              <option value="01">Janeiro</option>
+              <option value="02">Fevereiro</option>
+              <option value="03">Março</option>
+              <option value="04">Abril</option>
+              <option value="05">Maio</option>
+              <option value="06">Junho</option>
+              <option value="07">Julho</option>
+              <option value="08">Agosto</option>
+              <option value="09">Setembro</option>
+              <option value="10">Outubro</option>
+              <option value="11">Novembro</option>
+              <option value="12">Dezembro</option>
             </select>
           </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1.5">Forma de Recebimento</label>
-            <select id="entrada-forma" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500">
-              <option value="PIX">PIX</option>
-              <option value="Dinheiro">Dinheiro</option>
-              <option value="Cartão de Crédito/Débito">Cartão de Crédito/Débito</option>
-              <option value="Transferência">Transferência Bancária</option>
-            </select>
+          <div class="min-w-0">
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">Ano *</label>
+            <select id="bulk-sc-ano" required class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono font-semibold outline-none focus:border-sky-500"></select>
           </div>
         </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1.5">Turma Alvo</label>
+          <select id="bulk-sc-turma" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold outline-none focus:border-sky-500">
+            <option value="all">Todas as Turmas</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1.5">Motivo / Observação (Opcional)</label>
+          <input type="text" id="bulk-sc-obs" placeholder="Ex: Recesso / Férias / Mês sem aula" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-sky-500">
+        </div>
+        <p class="text-[11px] text-slate-500 bg-slate-50 p-3 rounded-xl border border-slate-200/70">
+          <i class="fa-solid fa-circle-info text-sky-600 mr-1"></i> Alunos que já possuem pagamento registrado como <strong>Pago</strong>, <strong>Pago Parcial</strong> ou <strong>Desistiu</strong> neste mês serão mantidos automaticamente.
+        </p>
         <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
-          <button type="button" onclick="closeModal('modal-entrada')" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold">Cancelar</button>
-          <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm">Registrar Entrada</button>
+          <button type="button" onclick="closeModal('modal-bulk-sem-cobranca')" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold">Cancelar</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold shadow-sm">Aplicar para Todos</button>
         </div>
       </form>
     </div>
@@ -3023,7 +3033,7 @@
       const curMonth = String(now.getMonth() + 1).padStart(2, "0");
       const years = [curYear - 1, curYear, curYear + 1];
 
-      ["dash-filter-ano", "pag-ano", "pag-data-ano", "caixa-ano", "pdf-balanco-ano"].forEach(id => {
+      ["dash-filter-ano", "pag-ano", "pag-data-ano", "bulk-sc-ano", "caixa-ano", "pdf-balanco-ano"].forEach(id => {
         const sel = document.getElementById(id);
         if (!sel) return;
         sel.innerHTML = years.map(y => `<option value="${y}" ${y === curYear ? "selected" : ""}>${y}</option>`).join("");
@@ -3056,7 +3066,7 @@
         ? sorted.map(t => `<option value="${t.id}">${escapeHtml(t.nome)}</option>`).join("")
         : `<option value="">Cadastre uma turma primeiro</option>`;
 
-      ["dash-filter-turma", "pag-turma", "insc-filter-turma"].forEach(id => {
+      ["dash-filter-turma", "pag-turma", "bulk-sc-turma", "insc-filter-turma"].forEach(id => {
         const el = document.getElementById(id);
         if (!el) return;
         const prev = el.value;
@@ -3096,7 +3106,7 @@
       const curBalEl = document.getElementById("sidebar-current-balance");
       if (curBalEl) {
         curBalEl.textContent = formatBRL(saldoAtualGeral);
-        curBalEl.className = `font-mono font-extrabold text-base tabular-nums leading-tight truncate ${saldoAtualGeral >= 0 ? "text-emerald-700" : "text-rose-600"}`;
+        curBalEl.className = `font-mono font-extrabold ${saldoAtualGeral >= 0 ? "text-emerald-700" : "text-rose-600"}`;
       }
 
       syncAllTurmaSelects();
@@ -5012,83 +5022,160 @@
       }
     };
 
-    window.renderPagamentosGrid = () => {
-      const tbody = document.getElementById("pagamentos-tbody");
-      if (!tbody) return;
-      const turmaFilter = document.getElementById("pag-turma").value;
-      const ano = document.getElementById("pag-ano").value;
+    window.openBulkSemCobrancaModal = () => {
+      const pagAno = document.getElementById("pag-ano")?.value || String(new Date().getFullYear());
+      const pagTurma = document.getElementById("pag-turma")?.value || "all";
+      const curMonth = String(new Date().getMonth() + 1).padStart(2, "0");
 
-      let alunos = state.alunos.filter(a => {
-        if (a.tipo === "avulso") return false;
-        if (a.status !== "inativo") return true;
-        return MONTHS_PT.some(m => {
-          const st = state.pagamentos[`${a.id}_${ano}-${m.num}`]?.status;
-          return st === "pago" || st === "parcial" || st === "desistiu" || st === "sem_cobranca";
-        });
-      }).sort((a, b) => (a.nome || "").localeCompare(b.nome || ""));
-      if (turmaFilter && turmaFilter !== "all") alunos = alunos.filter(a => a.turmaId === turmaFilter);
+      const mesSel = document.getElementById("bulk-sc-mes");
+      const anoSel = document.getElementById("bulk-sc-ano");
+      const turmaSel = document.getElementById("bulk-sc-turma");
+      if (mesSel) mesSel.value = curMonth;
+      if (anoSel) anoSel.value = pagAno;
+      if (turmaSel) turmaSel.value = pagTurma;
+      document.getElementById("bulk-sc-obs").value = "";
+      openModal("modal-bulk-sem-cobranca");
+    };
 
-      if (!alunos.length) {
-        tbody.innerHTML = `<tr><td colspan="13" class="py-8 text-center text-slate-400">Nenhum aluno ativo encontrado.</td></tr>`;
+    window.handleSaveBulkSemCobranca = async (e) => {
+      e.preventDefault();
+      const mes = document.getElementById("bulk-sc-mes").value;
+      const ano = document.getElementById("bulk-sc-ano").value;
+      const turmaFilter = document.getElementById("bulk-sc-turma").value;
+      const obs = document.getElementById("bulk-sc-obs").value.trim() || "Mês sem cobrança (em lote)";
+      const mesKey = `${ano}-${mes}`;
+
+      let alunosAlvo = state.alunos.filter(a => a.status !== "inativo" && a.tipo !== "avulso");
+      if (turmaFilter && turmaFilter !== "all") {
+        alunosAlvo = alunosAlvo.filter(a => a.turmaId === turmaFilter);
+      }
+
+      if (!alunosAlvo.length) {
+        showToast("Nenhum aluno ativo encontrado para aplicar.", "info");
         return;
       }
 
-      tbody.innerHTML = alunos.map(al => {
+      const protegidos = new Set(["pago", "parcial", "desistiu"]);
+      const paraAtualizar = alunosAlvo.filter(al => {
+        const existing = state.pagamentos[`${al.id}_${mesKey}`];
+        return !existing || !protegidos.has(existing.status);
+      });
+
+      if (!paraAtualizar.length) {
+        closeModal("modal-bulk-sem-cobranca");
+        showToast("Todos os alunos selecionados já possuem pagamento ou status protegido neste mês.", "info");
+        return;
+      }
+
+      try {
+        const chunkSize = 400;
+        for (let i = 0; i < paraAtualizar.length; i += chunkSize) {
+          const batch = writeBatch(db);
+          const slice = paraAtualizar.slice(i, i + chunkSize);
+          slice.forEach(al => {
+            const docId = `${al.id}_${mesKey}`;
+            batch.set(doc(db, "gestao_itf_pagamentos", docId), {
+              alunoId: al.id,
+              alunoNome: al.nome || "",
+              turmaId: al.turmaId || "",
+              mesKey,
+              status: "sem_cobranca",
+              valor: 0,
+              dataPagamento: mesKey,
+              forma: "-",
+              obs
+            });
+          });
+          await batch.commit();
+        }
+
+        const pagAnoSel = document.getElementById("pag-ano");
+        if (pagAnoSel && pagAnoSel.value !== ano) {
+          pagAnoSel.value = ano;
+        }
+        closeModal("modal-bulk-sem-cobranca");
+        const monthObj = MONTHS_PT.find(m => m.num === mes);
+        showToast(`"Sem cobrança" aplicado a ${paraAtualizar.length} ${paraAtualizar.length === 1 ? "aluno" : "alunos"} em ${monthObj?.name || mes}/${ano}!`);
+      } catch (err) {
+        handleFirestoreError(err, "aplicar mês sem cobrança em lote");
+      }
+    };
+
+    window.renderPagamentosGrid = () => {
+      const tbody = document.getElementById("pagamentos-tbody");
+      if (!tbody) return;
+
+      const turmaFilter = document.getElementById("pag-turma")?.value || "all";
+      const ano = document.getElementById("pag-ano")?.value || String(new Date().getFullYear());
+
+      const alunosList = state.alunos
+        .filter(a => {
+          if (a.tipo === "avulso") return false;
+          if (turmaFilter !== "all" && a.turmaId !== turmaFilter) return false;
+          const hasYearHistory = MONTHS_PT.some(m => Boolean(state.pagamentos[`${a.id}_${ano}-${m.num}`]));
+          return a.status !== "inativo" || hasYearHistory;
+        })
+        .sort((a, b) => (a.nome || "").localeCompare(b.nome || ""));
+
+      if (!alunosList.length) {
+        tbody.innerHTML = `<tr><td colspan="13" class="py-8 text-center text-slate-400">Nenhum aluno encontrado para exibir mensalidades.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = alunosList.map(al => {
         const turma = state.turmas.find(t => t.id === al.turmaId);
-        const cells = MONTHS_PT.map(m => {
-          const rec = state.pagamentos[`${al.id}_${ano}-${m.num}`];
+        const cellsHtml = MONTHS_PT.map(m => {
+          const mesKey = `${ano}-${m.num}`;
+          const rec = state.pagamentos[`${al.id}_${mesKey}`];
           const st = rec?.status || "pendente";
-          const restante = Math.max(0, Number(al.mensalidade || 0) - Number(rec?.valor || 0));
-          const badge = st === "pago"
-            ? `<span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-emerald-500 text-white font-bold text-xs shadow-2xs" title="Pago: ${formatBRL(rec?.valor)}"><i class="fa-solid fa-check"></i></span>`
-            : st === "parcial"
-              ? `<span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-purple-600 text-white font-bold text-xs shadow-2xs" title="Pago Parcial: ${formatBRL(rec?.valor)}${restante > 0 ? " • Restante: " + formatBRL(restante) : ""}"><i class="fa-solid fa-circle-half-stroke"></i></span>`
-              : st === "isento"
-                ? `<span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-200 text-slate-600 font-bold text-xs" title="Isento">—</span>`
-                : st === "sem_cobranca"
-                  ? `<span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-sky-100 text-sky-700 font-bold text-xs" title="Mês sem cobrança"><i class="fa-solid fa-ban text-[10px]"></i></span>`
-                  : st === "desistiu"
-                    ? `<span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-rose-100 text-rose-700 font-bold text-xs" title="Desistiu"><i class="fa-solid fa-door-open text-[10px]"></i></span>`
-                    : `<span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-amber-100 text-amber-700 hover:bg-amber-200 font-bold text-xs" title="Pendente"><i class="fa-regular fa-clock"></i></span>`;
-          return `<td onclick="openPagamentoModal('${al.id}', '${m.num}', '${ano}')" class="py-2.5 px-1.5 text-center cursor-pointer hover:bg-slate-100/80 transition">${badge}</td>`;
+
+          let btnStyle = "bg-amber-50 hover:bg-amber-100 text-amber-600 border-amber-200";
+          let iconHtml = `<i class="fa-regular fa-clock"></i>`;
+          let titleText = `${m.name}/${ano}: Pendente (${formatBRL(al.mensalidade)})`;
+
+          if (st === "pago") {
+            btnStyle = "bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border-emerald-200";
+            iconHtml = `<i class="fa-solid fa-check"></i>`;
+            titleText = `${m.name}/${ano}: Pago (${formatBRL(rec?.valor ?? al.mensalidade)})`;
+          } else if (st === "parcial") {
+            const pagoVal = Number(rec?.valor || 0);
+            const faltaVal = Math.max(0, Number(al.mensalidade || 0) - pagoVal);
+            btnStyle = "bg-purple-50 hover:bg-purple-100 text-purple-600 border-purple-200";
+            iconHtml = `<i class="fa-solid fa-circle-half-stroke"></i>`;
+            titleText = `${m.name}/${ano}: Pago Parcialmente (${formatBRL(pagoVal)} pago • Restante: ${formatBRL(faltaVal)})`;
+          } else if (st === "isento") {
+            btnStyle = "bg-slate-100 hover:bg-slate-200 text-slate-500 border-slate-200";
+            iconHtml = `<i class="fa-solid fa-minus"></i>`;
+            titleText = `${m.name}/${ano}: Isento / Bolsista`;
+          } else if (st === "sem_cobranca") {
+            btnStyle = "bg-sky-50 hover:bg-sky-100 text-sky-600 border-sky-200";
+            iconHtml = `<i class="fa-solid fa-ban"></i>`;
+            titleText = `${m.name}/${ano}: Mês sem cobrança${rec?.obs ? " (" + rec.obs + ")" : ""}`;
+          } else if (st === "desistiu") {
+            btnStyle = "bg-rose-50 hover:bg-rose-100 text-rose-600 border-rose-200";
+            iconHtml = `<i class="fa-solid fa-door-open"></i>`;
+            titleText = `${m.name}/${ano}: Desistiu`;
+          }
+
+          return `
+            <td class="py-2.5 px-1.5 text-center">
+              <button type="button" onclick="openPagamentoModal('${al.id}', '${m.num}', '${ano}')" title="${escapeHtml(titleText)}" class="w-8 h-8 rounded-xl border ${btnStyle} inline-flex items-center justify-center text-xs transition active:scale-95">
+                ${iconHtml}
+              </button>
+            </td>
+          `;
         }).join("");
 
         return `
-          <tr class="hover:bg-slate-50/70">
+          <tr class="hover:bg-slate-50/80 transition">
             <td class="py-3 px-4 sticky left-0 bg-white z-10 border-r border-slate-200/70">
-              <div class="font-bold text-slate-900 truncate max-w-[180px]">${escapeHtml(al.nome)}</div>
-              <div class="text-[11px] text-slate-400">${escapeHtml(turma?.nome || "-")} • ${formatBRL(al.mensalidade)}${al.status === "inativo" ? " • Desistente" : ""}</div>
+              <div class="font-bold text-slate-900 truncate max-w-[190px]" title="${escapeHtml(al.nome)}">${escapeHtml(al.nome)}</div>
+              <div class="text-[11px] text-slate-400 truncate max-w-[190px]">${escapeHtml(turma?.nome || "Sem turma")} • ${formatBRL(al.mensalidade)}</div>
             </td>
-            ${cells}
+            ${cellsHtml}
           </tr>
         `;
       }).join("");
-    };
-
-    // ==================== FLUXO DE CAIXA, COMPROVANTES & BALANÇO ====================
-    window.openEntradaModal = () => {
-      document.getElementById("entrada-descricao").value = "";
-      document.getElementById("entrada-valor").value = "";
-      document.getElementById("entrada-data").value = getTodayISO();
-      openModal("modal-entrada");
-    };
-
-    window.handleSaveEntrada = async (e) => {
-      e.preventDefault();
-      const payload = {
-        descricao: document.getElementById("entrada-descricao").value.trim(),
-        valor: Number(document.getElementById("entrada-valor").value || 0),
-        data: document.getElementById("entrada-data").value,
-        categoria: document.getElementById("entrada-categoria").value,
-        forma: document.getElementById("entrada-forma").value
-      };
-      try {
-        await addDoc(collection(db, "gestao_itf_entradas"), payload);
-        closeModal("modal-entrada");
-        showToast("Entrada registrada no caixa!");
-      } catch (err) {
-        handleFirestoreError(err, "registrar entrada");
-      }
     };
 
     window.deleteEntradaAvulsa = (id) => {
