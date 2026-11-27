@@ -633,8 +633,8 @@
 
         <!-- Alerts & Attention Lists -->
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-card overflow-hidden">
-            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-amber-50/90 to-white">
+          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-card overflow-hidden flex flex-col">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-amber-50/90 to-white shrink-0">
               <h4 class="font-bold text-slate-800 flex items-center gap-2.5 text-sm">
                 <span class="w-7 h-7 rounded-lg bg-amber-100 text-amber-600 flex items-center justify-center">
                   <i class="fa-solid fa-triangle-exclamation text-xs"></i>
@@ -643,13 +643,13 @@
               </h4>
               <span id="badge-risco-count" class="font-mono px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">0</span>
             </div>
-            <div id="dash-risco-list" class="divide-y divide-slate-100 max-h-68 overflow-y-auto p-3">
+            <div id="dash-risco-list" class="divide-y divide-slate-100 max-h-72 overflow-y-auto overscroll-contain p-3">
               <p class="text-sm text-slate-400 text-center py-8">Nenhum aluno em risco no momento.</p>
             </div>
           </div>
 
-          <div class="adm-only bg-white rounded-2xl border border-slate-200/80 shadow-card overflow-hidden">
-            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-rose-50/90 to-white">
+          <div class="adm-only bg-white rounded-2xl border border-slate-200/80 shadow-card overflow-hidden flex flex-col">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-rose-50/90 to-white shrink-0">
               <h4 class="font-bold text-slate-800 flex items-center gap-2.5 text-sm">
                 <span class="w-7 h-7 rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center">
                   <i class="fa-solid fa-clock text-xs"></i>
@@ -658,7 +658,7 @@
               </h4>
               <span id="badge-pendentes-count" class="font-mono px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800 border border-rose-200">0</span>
             </div>
-            <div id="dash-pendentes-list" class="divide-y divide-slate-100 max-h-68 overflow-y-auto p-3">
+            <div id="dash-pendentes-list" class="divide-y divide-slate-100 max-h-72 overflow-y-auto overscroll-contain p-3">
               <p class="text-sm text-slate-400 text-center py-8">Nenhuma mensalidade pendente.</p>
             </div>
           </div>
@@ -936,6 +936,7 @@
             <span class="inline-flex items-center gap-1.5 text-amber-700"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span> Pendente</span>
             <span class="inline-flex items-center gap-1.5 text-slate-500"><span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span> Isento</span>
             <span class="inline-flex items-center gap-1.5 text-sky-700"><span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span> Sem cobrança</span>
+            <span class="inline-flex items-center gap-1.5 text-rose-700"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Desistiu</span>
           </div>
         </div>
 
@@ -1808,6 +1809,7 @@
             <option value="pendente">⏳ PENDENTE</option>
             <option value="isento">➖ ISENTO / BOLSISTA</option>
             <option value="sem_cobranca">🚫 MÊS SEM COBRANÇA</option>
+            <option value="desistiu">🚪 DESISTIU (Marca meses futuros como Desistiu)</option>
           </select>
         </div>
         <div class="grid grid-cols-2 gap-3">
@@ -3706,20 +3708,20 @@
 
         grid.innerHTML = `
           ${tabsBarHtml}
-          <div class="rounded-2xl border border-amber-200/90 bg-white overflow-hidden shadow-2xs">
-            <div class="px-5 py-3.5 bg-amber-50/60 border-b border-amber-200/70 flex items-center justify-between">
+          <div class="rounded-2xl border border-amber-200/90 bg-white shadow-2xs">
+            <div class="rounded-t-2xl px-5 py-3.5 bg-amber-50/60 border-b border-amber-200/70 flex items-center justify-between">
               <h4 class="font-extrabold text-amber-900 text-sm"><i class="fa-solid fa-circle-exclamation mr-1.5 text-amber-600"></i>Alunos sem Turma Vinculada (${semTurmaFiltered.length})</h4>
             </div>
-            <div class="overflow-x-auto">
+            <div class="overflow-x-auto md:overflow-x-clip rounded-b-2xl">
               <table class="w-full text-left border-collapse">
-                <thead>
-                  <tr class="border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase tracking-wider bg-slate-50/40">
-                    <th class="py-2.5 px-4">Aluno</th>
-                    <th class="py-2.5 px-4">Mensalidade</th>
-                    <th class="py-2.5 px-4 text-center">Frequência (P+J)</th>
-                    <th class="py-2.5 px-4">Situação</th>
-                    <th class="py-2.5 px-4">Status</th>
-                    <th class="py-2.5 px-4 text-center">Ações</th>
+                <thead class="sticky top-16 z-20 bg-slate-50 shadow-xs">
+                  <tr class="border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider bg-slate-50">
+                    <th class="py-2.5 px-4 bg-slate-50">Aluno</th>
+                    <th class="py-2.5 px-4 bg-slate-50">Mensalidade</th>
+                    <th class="py-2.5 px-4 text-center bg-slate-50">Frequência (P+J)</th>
+                    <th class="py-2.5 px-4 bg-slate-50">Situação</th>
+                    <th class="py-2.5 px-4 bg-slate-50">Status</th>
+                    <th class="py-2.5 px-4 text-center bg-slate-50">Ações</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-sm">
@@ -3746,9 +3748,9 @@
 
       grid.innerHTML = `
         ${tabsBarHtml}
-        <div class="rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-2xs">
+        <div class="rounded-2xl border border-slate-200/90 bg-white shadow-2xs">
           <!-- Cabeçalho da Turma Selecionada -->
-          <div class="px-5 py-4 bg-gradient-to-r from-slate-50 via-slate-50/80 to-white border-b border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="rounded-t-2xl px-5 py-4 bg-slate-50/70 border-b border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div class="space-y-1 min-w-0">
               <div class="flex flex-wrap items-center gap-2">
                 <h4 class="font-extrabold text-slate-900 text-base">${escapeHtml(activeTurma.nome)}</h4>
@@ -3784,16 +3786,16 @@
           </div>
 
           <!-- Lista de Alunos da Turma -->
-          <div class="overflow-x-auto">
+          <div class="overflow-x-auto md:overflow-x-clip rounded-b-2xl">
             <table class="w-full text-left border-collapse">
-              <thead>
-                <tr class="border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase tracking-wider bg-slate-50/40">
-                  <th class="py-2.5 px-4">Aluno</th>
-                  <th class="py-2.5 px-4">Mensalidade</th>
-                  <th class="py-2.5 px-4 text-center">Frequência (P+J)</th>
-                  <th class="py-2.5 px-4">Situação</th>
-                  <th class="py-2.5 px-4">Status</th>
-                  <th class="py-2.5 px-4 text-center">Ações</th>
+              <thead class="sticky top-16 z-20 bg-slate-50 shadow-xs">
+                <tr class="border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider bg-slate-50">
+                  <th class="py-2.5 px-4 bg-slate-50">Aluno</th>
+                  <th class="py-2.5 px-4 bg-slate-50">Mensalidade</th>
+                  <th class="py-2.5 px-4 text-center bg-slate-50">Frequência (P+J)</th>
+                  <th class="py-2.5 px-4 bg-slate-50">Situação</th>
+                  <th class="py-2.5 px-4 bg-slate-50">Status</th>
+                  <th class="py-2.5 px-4 text-center bg-slate-50">Ações</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100 text-sm">
@@ -4814,20 +4816,62 @@
       const docId = `${alunoId}_${mesKey}`;
       const pagMes = document.getElementById("pag-data-mes")?.value || mesKey.split("-")[1];
       const pagAno = document.getElementById("pag-data-ano")?.value || mesKey.split("-")[0];
+      const statusEscolhido = document.getElementById("pag-status").value;
+      const valorInformado = Number(document.getElementById("pag-valor").value || 0);
+      const formaInformada = document.getElementById("pag-forma").value;
+      const obsInformada = document.getElementById("pag-obs").value.trim();
 
       const payload = {
         alunoId,
         alunoNome: aluno?.nome || "",
         turmaId: aluno?.turmaId || "",
         mesKey,
-        status: document.getElementById("pag-status").value,
-        valor: Number(document.getElementById("pag-valor").value || 0),
+        status: statusEscolhido,
+        valor: valorInformado,
         dataPagamento: `${pagAno}-${pagMes}`,
-        forma: document.getElementById("pag-forma").value,
-        obs: document.getElementById("pag-obs").value.trim()
+        forma: formaInformada,
+        obs: obsInformada
       };
 
       try {
+        if (statusEscolhido === "desistiu") {
+          const batch = writeBatch(db);
+          batch.set(doc(db, "gestao_itf_pagamentos", docId), payload);
+
+          const [anoRef, mesRef] = mesKey.split("-");
+          const mesStartIdx = MONTHS_PT.findIndex(m => m.num === mesRef);
+          if (mesStartIdx !== -1) {
+            for (let i = mesStartIdx + 1; i < MONTHS_PT.length; i++) {
+              const futureMesNum = MONTHS_PT[i].num;
+              const futureMesKey = `${anoRef}-${futureMesNum}`;
+              const futureDocId = `${alunoId}_${futureMesKey}`;
+              const existingFuture = state.pagamentos[futureDocId];
+              if (!existingFuture || existingFuture.status !== "pago") {
+                batch.set(doc(db, "gestao_itf_pagamentos", futureDocId), {
+                  alunoId,
+                  alunoNome: aluno?.nome || "",
+                  turmaId: aluno?.turmaId || "",
+                  mesKey: futureMesKey,
+                  status: "desistiu",
+                  valor: 0,
+                  dataPagamento: futureMesKey,
+                  forma: formaInformada,
+                  obs: obsInformada || "Aluno desistiu"
+                });
+              }
+            }
+          }
+
+          if (aluno && aluno.status !== "inativo") {
+            batch.update(doc(db, "gestao_itf_alunos", alunoId), { status: "inativo" });
+          }
+
+          await batch.commit();
+          closeModal("modal-pagamento");
+          showToast("Desistência registrada e meses futuros marcados como Desistiu!");
+          return;
+        }
+
         await setDoc(doc(db, "gestao_itf_pagamentos", docId), payload);
         closeModal("modal-pagamento");
         showToast("Mensalidade atualizada!");
@@ -4842,8 +4886,14 @@
       const turmaFilter = document.getElementById("pag-turma").value;
       const ano = document.getElementById("pag-ano").value;
 
-      let alunos = state.alunos.filter(a => a.status !== "inativo" && a.tipo !== "avulso")
-        .sort((a, b) => (a.nome || "").localeCompare(b.nome || ""));
+      let alunos = state.alunos.filter(a => {
+        if (a.tipo === "avulso") return false;
+        if (a.status !== "inativo") return true;
+        return MONTHS_PT.some(m => {
+          const st = state.pagamentos[`${a.id}_${ano}-${m.num}`]?.status;
+          return st === "pago" || st === "desistiu" || st === "sem_cobranca";
+        });
+      }).sort((a, b) => (a.nome || "").localeCompare(b.nome || ""));
       if (turmaFilter && turmaFilter !== "all") alunos = alunos.filter(a => a.turmaId === turmaFilter);
 
       if (!alunos.length) {
@@ -4862,7 +4912,9 @@
               ? `<span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-200 text-slate-600 font-bold text-xs" title="Isento">—</span>`
               : st === "sem_cobranca"
                 ? `<span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-sky-100 text-sky-700 font-bold text-xs" title="Mês sem cobrança"><i class="fa-solid fa-ban text-[10px]"></i></span>`
-                : `<span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-amber-100 text-amber-700 hover:bg-amber-200 font-bold text-xs" title="Pendente"><i class="fa-regular fa-clock"></i></span>`;
+                : st === "desistiu"
+                  ? `<span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-rose-100 text-rose-700 font-bold text-xs" title="Desistiu"><i class="fa-solid fa-door-open text-[10px]"></i></span>`
+                  : `<span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-amber-100 text-amber-700 hover:bg-amber-200 font-bold text-xs" title="Pendente"><i class="fa-regular fa-clock"></i></span>`;
           return `<td onclick="openPagamentoModal('${al.id}', '${m.num}', '${ano}')" class="py-2.5 px-1.5 text-center cursor-pointer hover:bg-slate-100/80 transition">${badge}</td>`;
         }).join("");
 
@@ -4870,7 +4922,7 @@
           <tr class="hover:bg-slate-50/70">
             <td class="py-3 px-4 sticky left-0 bg-white z-10 border-r border-slate-200/70">
               <div class="font-bold text-slate-900 truncate max-w-[180px]">${escapeHtml(al.nome)}</div>
-              <div class="text-[11px] text-slate-400">${escapeHtml(turma?.nome || "-")} • ${formatBRL(al.mensalidade)}</div>
+              <div class="text-[11px] text-slate-400">${escapeHtml(turma?.nome || "-")} • ${formatBRL(al.mensalidade)}${al.status === "inativo" ? " • Desistente" : ""}</div>
             </td>
             ${cells}
           </tr>
@@ -5928,6 +5980,7 @@
             }
             if (rec && rec.status === "isento") return "Isento";
             if (rec && rec.status === "sem_cobranca") return "S/ Cobr.";
+            if (rec && rec.status === "desistiu") return "Desistiu";
             return "-";
           });
           return [al.nome, ...colsMes, formatBRL(totalAluno)];
