@@ -23,6 +23,9 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 
+  <!-- SheetJS (XLSX / CSV Parser) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
   <script>
     tailwind.config = {
       theme: {
@@ -232,12 +235,26 @@
 
       <!-- Public Form -->
       <form id="pub-insc-form" onsubmit="handlePublicInscricaoSubmit(event)" class="p-6 sm:p-8 space-y-5">
+        <div id="pub-insc-modalidade-wrapper" class="hidden">
+          <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Tipo de Inscrição *</label>
+          <select id="pub-insc-modalidade" onchange="togglePublicInscricaoModalidade()" class="w-full rounded-xl border border-slate-200 px-3.5 py-3 text-sm font-semibold text-slate-800 bg-slate-50/70 focus:bg-white focus:border-emerald-500 outline-none">
+            <option value="regular">Matrícula Regular no Curso / Turma</option>
+            <option value="avulso">Aula Específica (Aula Avulsa)</option>
+          </select>
+        </div>
+
         <div id="pub-insc-turma-wrapper">
           <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Curso / Turma Desejada *</label>
-          <select id="pub-insc-turma" required onchange="updatePublicInscricaoFeeInfo()" class="w-full rounded-xl border border-slate-200 px-3.5 py-3 text-sm font-semibold text-slate-800 bg-slate-50/70 focus:bg-white focus:border-emerald-500 outline-none"></select>
+          <select id="pub-insc-turma" required onchange="onPublicInscricaoTurmaChange()" class="w-full rounded-xl border border-slate-200 px-3.5 py-3 text-sm font-semibold text-slate-800 bg-slate-50/70 focus:bg-white focus:border-emerald-500 outline-none"></select>
           <p id="pub-insc-fee-info" class="hidden text-xs font-semibold text-emerald-700 mt-1.5 flex items-center gap-1.5">
             <i class="fa-solid fa-tag"></i> <span></span>
           </p>
+        </div>
+
+        <div id="pub-insc-aula-especifica-wrapper" class="hidden">
+          <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Selecione a Aula Específica *</label>
+          <select id="pub-insc-aula-especifica" class="w-full rounded-xl border border-slate-200 px-3.5 py-3 text-sm font-semibold text-slate-800 bg-slate-50/70 focus:bg-white focus:border-emerald-500 outline-none"></select>
+          <p id="pub-insc-aula-empty-msg" class="hidden text-xs text-amber-700 mt-1.5">Nenhuma aula agendada disponível para esta turma no momento.</p>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -652,61 +669,26 @@
       <section id="tab-turmas" class="tab-section hidden space-y-6">
         
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-card p-6">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6">
             <div>
-              <h3 class="text-lg font-extrabold text-slate-900">Turmas Cadastradas</h3>
-              <p class="text-xs text-slate-500 mt-0.5">Gerencie suas turmas, horários, instrutores e valor padrão de mensalidade.</p>
-            </div>
-            <button onclick="openTurmaModal()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-obsidian-900 hover:bg-obsidian-950 text-white text-sm font-semibold shadow-sm hover:shadow transition active:scale-[0.98]">
-              <i class="fa-solid fa-plus text-emerald-400"></i>
-              <span>Nova Turma</span>
-            </button>
-          </div>
-          <div id="turmas-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
-        </div>
-
-        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-card p-6">
-          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-5">
-            <div>
-              <h3 class="text-lg font-extrabold text-slate-900">Alunos Matriculados</h3>
-              <p class="text-xs text-slate-500 mt-0.5 flex items-center gap-2">
-                <span>Critério atual de aprovação: <strong class="min-approval-label font-mono text-emerald-700">75%</strong> de frequência mínima.</span>
-                <button onclick="openApprovalModal()" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 font-semibold transition">
-                  <i class="fa-solid fa-sliders text-[10px]"></i> Alterar %
-                </button>
+              <h3 class="text-lg font-extrabold text-slate-900">Turmas & Alunos Matriculados</h3>
+              <p class="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-2">
+                <span>Cada turma possui seu próprio critério de aprovação (frequência mínima e média opcional).</span>
               </p>
             </div>
             <div class="flex flex-wrap items-center gap-2.5">
-              <select id="alunos-filter-turma" onchange="renderAlunosTable()" class="rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-medium bg-slate-50 focus:bg-white focus:border-emerald-500 outline-none">
-                <option value="all">Todas as Turmas</option>
-              </select>
               <div class="relative">
                 <i class="fa-solid fa-magnifying-glass text-slate-400 text-xs absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-                <input type="text" id="alunos-search" oninput="renderAlunosTable()" placeholder="Buscar aluno..." class="rounded-xl border border-slate-200 pl-9 pr-3.5 py-2 text-sm bg-slate-50 focus:bg-white focus:border-emerald-500 outline-none w-48 sm:w-56">
+                <input type="text" id="alunos-search" oninput="renderTurmasGrid()" placeholder="Buscar aluno nas turmas..." class="rounded-xl border border-slate-200 pl-9 pr-3.5 py-2 text-sm bg-slate-50 focus:bg-white focus:border-emerald-500 outline-none w-52 sm:w-64">
               </div>
-              <button onclick="openAlunoModal()" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition active:scale-[0.98]">
-                <i class="fa-solid fa-user-plus"></i>
-                <span>Novo Aluno</span>
+              <button onclick="openTurmaModal()" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-obsidian-900 hover:bg-obsidian-950 text-white text-sm font-semibold shadow-sm hover:shadow transition active:scale-[0.98]">
+                <i class="fa-solid fa-plus text-emerald-400"></i>
+                <span>Nova Turma</span>
               </button>
             </div>
           </div>
 
-          <div class="overflow-x-auto rounded-xl border border-slate-200/80">
-            <table class="w-full text-left border-collapse">
-              <thead>
-                <tr class="border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider bg-slate-50/90">
-                  <th class="py-3.5 px-4">Aluno</th>
-                  <th class="py-3.5 px-4">Turma</th>
-                  <th class="py-3.5 px-4">Mensalidade</th>
-                  <th class="py-3.5 px-4 text-center">Frequência (P+J)</th>
-                  <th class="py-3.5 px-4">Situação</th>
-                  <th class="py-3.5 px-4">Status</th>
-                  <th class="py-3.5 px-4 text-center">Ações</th>
-                </tr>
-              </thead>
-              <tbody id="alunos-tbody" class="divide-y divide-slate-100 text-sm bg-white"></tbody>
-            </table>
-          </div>
+          <div id="turmas-grid" class="space-y-6"></div>
         </div>
       </section>
 
@@ -839,37 +821,40 @@
                 <strong class="font-mono font-extrabold">F</strong> Falta
               </span>
             </div>
-            <button onclick="markAllChamada('P')" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-100 hover:bg-emerald-600 hover:text-white text-slate-700 font-semibold transition">
-              <i class="fa-solid fa-check-double"></i> Marcar Todos Presentes
-            </button>
-          </div>
-        </div>
-
-        <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-card">
-          <div class="flex items-center justify-between mb-2.5">
-            <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Datas de Aulas (Registradas & Cronograma):</span>
-            <button id="btn-delete-chamada-date" onclick="deleteCurrentChamadaDate()" class="hidden text-xs text-rose-600 hover:text-rose-700 hover:underline font-semibold">
-              <i class="fa-solid fa-trash-can mr-1"></i> Excluir chamada desta data
-            </button>
-          </div>
-          <div id="chamada-dates-history" class="flex flex-wrap gap-2">
-            <span class="text-xs text-slate-400">Nenhuma aula registrada ainda.</span>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="openAlunoAvulsoChamadaModal()" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-600 text-sky-700 hover:text-white border border-sky-200/80 font-semibold transition">
+                <i class="fa-solid fa-user-plus"></i> Adicionar Aluno Avulso na Aula
+              </button>
+              <button onclick="markAllChamada('P')" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-100 hover:bg-emerald-600 hover:text-white text-slate-700 font-semibold transition">
+                <i class="fa-solid fa-check-double"></i> Marcar Todos Presentes
+              </button>
+            </div>
           </div>
         </div>
 
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-card overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+            <h4 class="font-bold text-slate-800 text-sm">Lista de Chamada</h4>
+            <button id="btn-delete-chamada-date" onclick="deleteCurrentChamadaDate()" class="hidden text-xs font-semibold text-rose-600 hover:underline">
+              <i class="fa-solid fa-trash-can mr-1"></i> Excluir chamada desta data
+            </button>
+          </div>
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse">
               <thead>
                 <tr class="border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider bg-slate-50/90">
                   <th class="py-3.5 px-5">Aluno</th>
                   <th class="py-3.5 px-4 text-center">Frequência</th>
-                  <th class="py-3.5 px-4 text-center">Situação</th>
-                  <th class="py-3.5 px-5 text-right">Presença na Aula</th>
+                  <th class="py-3.5 px-4 text-center">Status</th>
+                  <th class="py-3.5 px-5 text-right">Presença (P / J / F)</th>
                 </tr>
               </thead>
               <tbody id="chamada-tbody" class="divide-y divide-slate-100 text-sm bg-white"></tbody>
             </table>
+          </div>
+          <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50/50">
+            <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">Datas do Cronograma & Chamadas Salvas</p>
+            <div id="chamada-dates-history" class="flex flex-wrap gap-1.5"></div>
           </div>
         </div>
       </section>
@@ -877,25 +862,17 @@
       <!-- ==================== TAB 5: ATIVIDADES & AVALIAÇÕES ==================== -->
       <section id="tab-atividades" class="tab-section hidden space-y-6">
         <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-card flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-          <div class="flex flex-wrap items-end gap-4 flex-1">
-            <div class="w-full sm:w-64">
-              <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Selecione a Turma</label>
-              <select id="ativ-turma" onchange="renderAtividadesSection()" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold bg-slate-50 focus:bg-white focus:border-emerald-500 outline-none"></select>
-            </div>
-            <div class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-50/80 border border-amber-200/80 text-xs">
-              <i class="fa-solid fa-graduation-cap text-amber-600"></i>
-              <span class="text-slate-700 font-medium">Média de Aprovação: <strong id="grade-approval-badge" class="font-mono font-extrabold text-amber-800">Desativada</strong></span>
-              <button onclick="openGradeConfigModal()" class="ml-1 px-2 py-0.5 rounded-md bg-white hover:bg-amber-100 text-amber-800 border border-amber-300/80 font-bold transition">
-                Definir
-              </button>
-            </div>
+          <div class="flex-1 max-w-md">
+            <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Selecione a Turma</label>
+            <select id="ativ-turma" onchange="renderAtividadesSection()" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold text-slate-800 bg-slate-50 focus:bg-white focus:border-emerald-500 outline-none"></select>
           </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <button onclick="openAtividadeModal('atividade')" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition">
-              <i class="fa-solid fa-list-check"></i>
+
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button onclick="openAtividadeModal('atividade')" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition active:scale-[0.98]">
+              <i class="fa-solid fa-plus"></i>
               <span>Nova Atividade</span>
             </button>
-            <button onclick="openAtividadeModal('avaliacao')" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-obsidian-900 hover:bg-obsidian-950 text-white text-sm font-semibold shadow-sm transition">
+            <button onclick="openAtividadeModal('avaliacao')" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-obsidian-900 hover:bg-obsidian-950 text-white text-sm font-semibold shadow-sm transition active:scale-[0.98]">
               <i class="fa-solid fa-file-signature text-gold-400"></i>
               <span>Nova Avaliação</span>
             </button>
@@ -903,46 +880,36 @@
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-card p-5 space-y-3 h-fit">
-            <h4 class="font-bold text-slate-800 text-xs uppercase tracking-wider border-b border-slate-100 pb-2.5 flex items-center justify-between">
-              <span>Atividades & Avaliações</span>
-              <i class="fa-solid fa-folder-open text-slate-400"></i>
-            </h4>
-            <div id="atividades-list" class="space-y-2.5">
-              <p class="text-sm text-slate-400 text-center py-6">Nenhuma atividade ou avaliação cadastrada.</p>
-            </div>
+          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-card p-5 space-y-3">
+            <h4 class="font-extrabold text-slate-900 text-sm">Atividades & Avaliações</h4>
+            <div id="atividades-list" class="space-y-2.5 max-h-[520px] overflow-y-auto"></div>
           </div>
 
-          <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 shadow-card p-6">
-            <div id="atividade-detail-header" class="mb-5 pb-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 shadow-card overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/70">
               <div>
                 <div class="flex items-center gap-2">
-                  <span id="ativ-selected-type-badge" class="hidden px-2 py-0.5 rounded-md text-[10px] font-bold uppercase"></span>
-                  <h4 id="ativ-selected-title" class="font-extrabold text-lg text-slate-900">Selecione um item</h4>
+                  <span id="ativ-selected-type-badge" class="hidden"></span>
+                  <h4 id="ativ-selected-title" class="font-extrabold text-slate-900 text-base">Selecione um item</h4>
                 </div>
-                <p id="ativ-selected-meta" class="text-xs text-slate-500 mt-0.5">Clique em uma atividade ou avaliação ao lado para lançar entregas e notas.</p>
+                <p id="ativ-selected-meta" class="text-xs text-slate-500 mt-0.5">Crie uma atividade ou avaliação para gerenciar entregas e notas.</p>
               </div>
-              <button id="btn-save-entregas" onclick="saveEntregasAtividade()" class="hidden inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition">
-                <i class="fa-solid fa-check"></i>
+              <button id="btn-save-entregas" onclick="saveEntregasAtividade()" class="hidden inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition">
+                <i class="fa-solid fa-floppy-disk"></i>
                 <span>Salvar Lançamentos</span>
               </button>
             </div>
-
-            <div class="overflow-x-auto rounded-xl border border-slate-200/80">
+            <div class="overflow-x-auto">
               <table class="w-full text-left border-collapse">
                 <thead>
-                  <tr class="border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider bg-slate-50">
+                  <tr class="border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider bg-slate-50/90">
                     <th class="py-3 px-4">Aluno</th>
                     <th class="py-3 px-4">Entrega</th>
                     <th class="py-3 px-4 w-28">Nota</th>
                     <th class="py-3 px-4 text-center">Média Geral</th>
                   </tr>
                 </thead>
-                <tbody id="entregas-tbody" class="divide-y divide-slate-100 text-sm">
-                  <tr>
-                    <td colspan="4" class="py-8 text-center text-slate-400">Selecione ou crie uma atividade ou avaliação para gerenciar.</td>
-                  </tr>
-                </tbody>
+                <tbody id="entregas-tbody" class="divide-y divide-slate-100 text-sm bg-white"></tbody>
               </table>
             </div>
           </div>
@@ -968,30 +935,31 @@
             <span class="inline-flex items-center gap-1.5 text-emerald-700"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Pago</span>
             <span class="inline-flex items-center gap-1.5 text-amber-700"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span> Pendente</span>
             <span class="inline-flex items-center gap-1.5 text-slate-500"><span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span> Isento</span>
+            <span class="inline-flex items-center gap-1.5 text-sky-700"><span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span> Sem cobrança</span>
           </div>
         </div>
 
-        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-card overflow-hidden">
-          <div class="px-5 py-3.5 bg-slate-50/80 border-b border-slate-200/80 flex items-center justify-between">
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-card">
+          <div class="px-5 py-3.5 bg-slate-50/80 border-b border-slate-200/80 rounded-t-2xl flex items-center justify-between">
             <p class="text-xs text-slate-600 font-medium"><i class="fa-solid fa-hand-pointer text-emerald-600 mr-1.5"></i> Clique em qualquer célula mensal para registrar ou alterar o pagamento.</p>
           </div>
-          <div class="overflow-x-auto">
+          <div class="overflow-x-auto md:overflow-x-clip rounded-b-2xl">
             <table class="w-full text-left border-collapse text-xs sm:text-sm">
-              <thead>
-                <tr class="border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider bg-slate-50/60">
-                  <th class="py-3.5 px-4 sticky left-0 bg-slate-50 z-10 min-w-[200px] border-r border-slate-200/70">Aluno / Turma</th>
-                  <th class="py-3.5 px-2 text-center">Jan</th>
-                  <th class="py-3.5 px-2 text-center">Fev</th>
-                  <th class="py-3.5 px-2 text-center">Mar</th>
-                  <th class="py-3.5 px-2 text-center">Abr</th>
-                  <th class="py-3.5 px-2 text-center">Mai</th>
-                  <th class="py-3.5 px-2 text-center">Jun</th>
-                  <th class="py-3.5 px-2 text-center">Jul</th>
-                  <th class="py-3.5 px-2 text-center">Ago</th>
-                  <th class="py-3.5 px-2 text-center">Set</th>
-                  <th class="py-3.5 px-2 text-center">Out</th>
-                  <th class="py-3.5 px-2 text-center">Nov</th>
-                  <th class="py-3.5 px-2 text-center">Dez</th>
+              <thead class="sticky top-16 z-20 bg-slate-50 shadow-xs">
+                <tr class="border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider bg-slate-50">
+                  <th class="py-3.5 px-4 sticky left-0 bg-slate-50 z-30 min-w-[200px] border-r border-slate-200/70">Aluno / Turma</th>
+                  <th class="py-3.5 px-2 text-center bg-slate-50">Jan</th>
+                  <th class="py-3.5 px-2 text-center bg-slate-50">Fev</th>
+                  <th class="py-3.5 px-2 text-center bg-slate-50">Mar</th>
+                  <th class="py-3.5 px-2 text-center bg-slate-50">Abr</th>
+                  <th class="py-3.5 px-2 text-center bg-slate-50">Mai</th>
+                  <th class="py-3.5 px-2 text-center bg-slate-50">Jun</th>
+                  <th class="py-3.5 px-2 text-center bg-slate-50">Jul</th>
+                  <th class="py-3.5 px-2 text-center bg-slate-50">Ago</th>
+                  <th class="py-3.5 px-2 text-center bg-slate-50">Set</th>
+                  <th class="py-3.5 px-2 text-center bg-slate-50">Out</th>
+                  <th class="py-3.5 px-2 text-center bg-slate-50">Nov</th>
+                  <th class="py-3.5 px-2 text-center bg-slate-50">Dez</th>
                 </tr>
               </thead>
               <tbody id="pagamentos-tbody" class="divide-y divide-slate-100"></tbody>
@@ -1032,6 +1000,10 @@
             <button onclick="openInitialBalanceModal()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-sm font-semibold transition">
               <i class="fa-solid fa-vault"></i>
               <span>Saldo Inicial</span>
+            </button>
+            <button onclick="openAdjustCurrentBalanceModal()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-sm font-semibold transition" title="Conciliar e ajustar o saldo atual do caixa">
+              <i class="fa-solid fa-sliders"></i>
+              <span>Ajustar Valor Atual</span>
             </button>
             <button onclick="openEntradaModal()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition active:scale-[0.98]">
               <i class="fa-solid fa-plus-circle"></i>
@@ -1247,6 +1219,10 @@
                 <input type="checkbox" id="cfg-insc-mostrar-responsavel" checked class="w-4 h-4 accent-emerald-600 rounded">
                 <span>Exibir campo "Nome do Responsável"</span>
               </label>
+              <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input type="checkbox" id="cfg-insc-permitir-aula-avulsa" checked class="w-4 h-4 accent-emerald-600 rounded">
+                <span>Permitir inscrição para aula específica (avulsa)</span>
+              </label>
             </div>
 
             <!-- Turmas Disponíveis na Página -->
@@ -1419,6 +1395,10 @@
           </div>
         </div>
         <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1.5">Nome do Professor / Instrutor *</label>
+          <input type="text" id="single-aula-professor" required placeholder="Ex: Prof. Silva" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500">
+        </div>
+        <div>
           <label class="block text-xs font-bold text-slate-600 mb-1.5">Tema / Conteúdo Programático *</label>
           <input type="text" id="single-aula-tema" required placeholder="Ex: Técnicas Básicas / Revisão Prática" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500">
         </div>
@@ -1450,11 +1430,24 @@
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="block text-xs font-bold text-slate-600 mb-1.5">Mensalidade Padrão (R$)</label>
-            <input type="number" step="0.01" min="0" id="turma-mensalidade" required value="100.00" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20">
+            <input type="number" step="0.01" min="0" id="turma-mensalidade" value="100.00" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20">
           </div>
           <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1.5">Instrutor / Professor</label>
-            <input type="text" id="turma-professor" placeholder="Nome do instrutor" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20">
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">Professor / Instrutor</label>
+            <input type="text" id="turma-professor" placeholder="Ex: Prof. Silva" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20">
+          </div>
+        </div>
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-3">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-bold text-slate-700">Frequência Mínima desta Turma (%)</label>
+            <input type="number" id="turma-min-approval" min="1" max="100" value="75" required class="w-20 rounded-xl border border-slate-300 px-2.5 py-1.5 text-center font-mono font-extrabold text-emerald-700 bg-white text-sm">
+          </div>
+          <div class="pt-2 border-t border-slate-200/70 flex items-center justify-between gap-2">
+            <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700">
+              <input type="checkbox" id="turma-use-grade" onchange="document.getElementById('turma-min-grade').disabled = !this.checked" class="w-4 h-4 accent-emerald-600 rounded">
+              <span>Exigir média mínima de notas</span>
+            </label>
+            <input type="number" step="0.1" min="0" max="100" id="turma-min-grade" value="7.0" disabled class="w-20 rounded-xl border border-slate-300 px-2.5 py-1.5 text-center font-mono font-extrabold text-amber-700 bg-white text-sm disabled:opacity-40">
           </div>
         </div>
         <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
@@ -1472,30 +1465,23 @@
         <h3 id="modal-aluno-title" class="text-lg font-extrabold text-slate-900">Cadastrar Aluno</h3>
         <button onclick="closeModal('modal-aluno')" class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition"><i class="fa-solid fa-xmark"></i></button>
       </div>
-      <form id="form-aluno" onsubmit="handleSaveAluno(event)" class="space-y-4">
+      <form onsubmit="handleSaveAluno(event)" class="space-y-4">
         <input type="hidden" id="aluno-id">
         <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1.5">Nome Completo do Aluno *</label>
-          <input type="text" id="aluno-nome" required placeholder="Nome completo" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20">
+          <label class="block text-xs font-bold text-slate-600 mb-1.5">Nome Completo *</label>
+          <input type="text" id="aluno-nome" required placeholder="Nome completo do aluno" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20">
         </div>
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1.5">Turma *</label>
-          <select id="aluno-turma" required onchange="autoFillAlunoMensalidade()" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"></select>
+          <select id="aluno-turma" required onchange="onAlunoTurmaChange()" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"></select>
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1.5">Telefone / WhatsApp</label>
-            <input type="text" id="aluno-telefone" placeholder="(85) 99999-9999" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20">
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1.5">Mensalidade (R$)</label>
-            <input type="number" step="0.01" min="0" id="aluno-mensalidade" required class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20">
-          </div>
-        </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1.5">Responsável (opcional)</label>
-            <input type="text" id="aluno-responsavel" placeholder="Nome do responsável" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20">
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">Tipo de Vínculo</label>
+            <select id="aluno-tipo" onchange="toggleAlunoTipoFields()" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20">
+              <option value="regular">Matriculado (Mensal)</option>
+              <option value="avulso">Aula Avulsa</option>
+            </select>
           </div>
           <div>
             <label class="block text-xs font-bold text-slate-600 mb-1.5">Status</label>
@@ -1505,6 +1491,30 @@
             </select>
           </div>
         </div>
+        <div id="aluno-data-avulsa-wrapper" class="hidden space-y-2.5">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">Selecione a Aula Planejada *</label>
+            <select id="aluno-aula-avulsa-select" onchange="onSelectAlunoAulaAvulsa()" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold text-slate-800 bg-slate-50 focus:bg-white outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"></select>
+          </div>
+          <div id="aluno-data-avulsa-custom-box" class="hidden">
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">Data da Aula Avulsa *</label>
+            <input type="date" id="aluno-data-avulsa" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20">
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">Telefone / WhatsApp</label>
+            <input type="text" id="aluno-telefone" placeholder="(85) 99999-9999" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20">
+          </div>
+          <div>
+            <label id="aluno-mensalidade-label" class="block text-xs font-bold text-slate-600 mb-1.5">Mensalidade (R$)</label>
+            <input type="number" step="0.01" min="0" id="aluno-mensalidade" required class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20">
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1.5">Nome do Responsável (Opcional)</label>
+          <input type="text" id="aluno-responsavel" placeholder="Para alunos menores de idade" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20">
+        </div>
         <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
           <button type="button" onclick="closeModal('modal-aluno')" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-50">Cancelar</button>
           <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm">Salvar Aluno</button>
@@ -1513,29 +1523,114 @@
     </div>
   </div>
 
-  <!-- Modal: Percentual Mínimo de Aprovação -->
+  <!-- Modal: Importar Planilha de Alunos -->
+  <div id="modal-import-alunos" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="modal-panel bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-200/80 space-y-4 overflow-hidden">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3.5">
+        <div class="flex items-center gap-2.5">
+          <span class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><i class="fa-solid fa-file-excel"></i></span>
+          <div>
+            <h3 class="text-lg font-extrabold text-slate-900">Importar Alunos por Planilha</h3>
+            <p class="text-xs text-slate-500">Colunas padrão: <strong>Nome Completo</strong> e <strong>Telefone</strong></p>
+          </div>
+        </div>
+        <button onclick="closeModal('modal-import-alunos')" class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <div class="space-y-4">
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div class="text-xs text-slate-600">
+            <span class="font-bold text-slate-800 block">Ainda não tem a planilha padrão?</span>
+            <span>Baixe o modelo pronto com as colunas <strong>Nome Completo</strong> e <strong>Telefone</strong>.</span>
+          </div>
+          <button type="button" onclick="downloadModeloPlanilhaAlunos()" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold shadow-2xs transition shrink-0">
+            <i class="fa-solid fa-download"></i>
+            <span>Baixar Modelo (.csv)</span>
+          </button>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1.5">Turma de Destino *</label>
+          <select id="import-alunos-turma" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold text-slate-800 bg-slate-50 focus:bg-white focus:border-emerald-500 outline-none"></select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1.5">Selecione o Arquivo da Planilha (.csv, .xlsx ou .xls) *</label>
+          <label class="flex flex-col items-center justify-center w-full h-28 border-2 border-dashed border-slate-300 hover:border-emerald-500 rounded-xl cursor-pointer bg-slate-50/70 hover:bg-emerald-50/30 transition px-4 text-center">
+            <i class="fa-solid fa-cloud-arrow-up text-emerald-600 text-xl mb-1.5"></i>
+            <p id="import-alunos-file-label" class="text-xs font-bold text-slate-700">Clique para escolher a planilha de alunos</p>
+            <p class="text-[11px] text-slate-400 mt-0.5">Aceita Excel (.xlsx, .xls) ou CSV (.csv)</p>
+            <input type="file" id="import-alunos-file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" onchange="handleImportAlunosFileChange(event)" class="hidden">
+          </label>
+        </div>
+
+        <div id="import-alunos-preview-wrapper" class="hidden space-y-2">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-bold text-slate-700">Prévia dos Alunos Identificados</span>
+            <span id="import-alunos-count-badge" class="px-2.5 py-0.5 rounded-full font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">0 alunos</span>
+          </div>
+          <div class="max-h-44 overflow-y-auto rounded-xl border border-slate-200">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase text-slate-500">
+                  <th class="py-2 px-3 w-10 text-center">#</th>
+                  <th class="py-2 px-3">Nome Completo</th>
+                  <th class="py-2 px-3">Telefone</th>
+                </tr>
+              </thead>
+              <tbody id="import-alunos-preview-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+        <button type="button" onclick="closeModal('modal-import-alunos')" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-50">Cancelar</button>
+        <button type="button" id="btn-confirm-import-alunos" disabled onclick="handleConfirmImportAlunos()" class="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:pointer-events-none text-white text-sm font-semibold shadow-sm transition">
+          <i class="fa-solid fa-file-import"></i>
+          <span>Importar Alunos</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Percentual Mínimo de Aprovação por Turma -->
   <div id="modal-approval" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
     <div class="modal-panel bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200/80 space-y-4">
       <div class="flex items-center justify-between border-b border-slate-100 pb-3.5">
-        <div class="flex items-center gap-2">
-          <span class="w-8 h-8 rounded-xl bg-gold-50 text-gold-600 flex items-center justify-center"><i class="fa-solid fa-award"></i></span>
-          <h3 class="text-lg font-extrabold text-slate-900">Critério de Aprovação</h3>
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="w-8 h-8 rounded-xl bg-gold-50 text-gold-600 flex items-center justify-center shrink-0"><i class="fa-solid fa-award"></i></span>
+          <div class="min-w-0">
+            <h3 class="text-base font-extrabold text-slate-900 truncate">Critério de Aprovação</h3>
+            <p id="approval-modal-turma-name" class="text-xs font-bold text-emerald-700 truncate">Turma</p>
+          </div>
         </div>
-        <button onclick="closeModal('modal-approval')" class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+        <button onclick="closeModal('modal-approval')" class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center shrink-0"><i class="fa-solid fa-xmark"></i></button>
       </div>
+      <input type="hidden" id="approval-turma-id">
       <p class="text-xs text-slate-500 leading-relaxed">
-        Defina o percentual mínimo de presença para aprovação. Faltas <strong>Justificadas</strong> são contabilizadas automaticamente como presença.
+        Defina os critérios exclusivos desta turma. Faltas <strong>Justificadas</strong> são contabilizadas automaticamente como presença.
       </p>
-      <div class="space-y-2.5 bg-slate-50 p-4 rounded-xl border border-slate-200/70">
+      <div class="space-y-3 bg-slate-50 p-4 rounded-xl border border-slate-200/70">
         <label class="block text-xs font-bold text-slate-700">Frequência Mínima Exigida (%)</label>
         <div class="flex items-center gap-3">
           <input type="range" id="input-approval-range" min="10" max="100" step="5" value="75" oninput="document.getElementById('input-approval-number').value = this.value" class="flex-1 accent-emerald-600">
           <input type="number" id="input-approval-number" min="1" max="100" value="75" oninput="document.getElementById('input-approval-range').value = this.value" class="w-20 rounded-xl border border-slate-300 px-3 py-2 text-center font-mono font-extrabold text-emerald-700 bg-white">
         </div>
+        <div class="pt-3 border-t border-slate-200/80 space-y-2">
+          <label class="inline-flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" id="input-turma-grade-enabled" onchange="document.getElementById('turma-grade-box').classList.toggle('opacity-50', !this.checked)" class="w-4 h-4 accent-emerald-600 rounded">
+            <span class="text-xs font-bold text-slate-800">Exigir média mínima de notas</span>
+          </label>
+          <div id="turma-grade-box" class="flex items-center justify-between gap-3">
+            <label class="text-xs font-semibold text-slate-600">Nota Média Mínima:</label>
+            <input type="number" step="0.1" min="0" max="100" id="input-turma-grade-min" value="7.0" class="w-20 rounded-xl border border-slate-300 px-2.5 py-1.5 text-center font-mono font-extrabold text-amber-700 bg-white">
+          </div>
+        </div>
       </div>
       <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
         <button onclick="closeModal('modal-approval')" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold">Cancelar</button>
-        <button onclick="saveApprovalConfig()" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm">Aplicar Regra</button>
+        <button onclick="saveApprovalConfig()" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm">Salvar Critério</button>
       </div>
     </div>
   </div>
@@ -1564,109 +1659,50 @@
     </div>
   </div>
 
-  <!-- Modal: Gerar PDF Lista de Chamada -->
-  <div id="modal-pdf-chamada" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4 overflow-y-auto">
-    <div class="modal-panel bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200/80 space-y-4 my-auto overflow-hidden">
-      <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3.5">
-        <div class="flex items-center gap-3 min-w-0">
-          <span class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0"><i class="fa-solid fa-file-pdf"></i></span>
-          <div class="min-w-0">
-            <h3 class="text-base sm:text-lg font-extrabold text-slate-900 leading-tight">Gerar PDF de Chamada</h3>
-            <p class="text-xs text-slate-500 mt-0.5">Personalize o modelo e os campos da impressão.</p>
+  <!-- Modal: Ajustar Valor Atual do Caixa -->
+  <div id="modal-adjust-balance" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="modal-panel bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200/80 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3.5">
+        <div class="flex items-center gap-2.5">
+          <span class="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center"><i class="fa-solid fa-sliders"></i></span>
+          <div>
+            <h3 class="text-lg font-extrabold text-slate-900">Ajustar Valor Atual do Caixa</h3>
+            <p class="text-xs text-slate-500">Concilie o saldo do sistema com o valor real em caixa.</p>
           </div>
         </div>
-        <button onclick="closeModal('modal-pdf-chamada')" class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center shrink-0"><i class="fa-solid fa-xmark"></i></button>
+        <button onclick="closeModal('modal-adjust-balance')" class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
       </div>
 
-      <div class="space-y-3.5">
-        <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1.5">Modelo do Documento</label>
-          <select id="pdf-chamada-tipo" onchange="togglePdfChamadaFields()" class="w-full max-w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm font-semibold text-slate-800 outline-none focus:bg-white focus:border-emerald-500">
-            <option value="day">Chamada de Dia Específico (Nome e Assinatura)</option>
-            <option value="blank">Folha de Chamada em Branco (Para Impressão)</option>
-            <option value="consolidated">Relatório Consolidado de Frequência (%)</option>
-          </select>
-        </div>
-
-        <div id="pdf-chamada-day-wrapper" class="min-w-0">
-          <label class="block text-xs font-bold text-slate-600 mb-1.5">Data da Chamada *</label>
-          <input type="date" id="pdf-chamada-data" class="w-full max-w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm font-mono font-semibold text-slate-800 outline-none focus:bg-white focus:border-emerald-500">
-        </div>
-
-        <div id="pdf-chamada-cols-wrapper" class="hidden min-w-0">
-          <label class="block text-xs font-bold text-slate-600 mb-1.5">Colunas de Aula (1 a 20)</label>
-          <input type="number" id="pdf-chamada-cols" min="1" max="20" value="8" class="w-full max-w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm font-mono font-semibold text-slate-800 outline-none focus:bg-white focus:border-emerald-500">
+      <form onsubmit="handleSaveAdjustBalance(event)" class="space-y-4">
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Saldo Atual no Sistema</span>
+          <span id="adjust-system-balance" class="font-mono font-extrabold text-sm text-slate-900">R$ 0,00</span>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div class="min-w-0">
-            <label class="block text-xs font-bold text-slate-600 mb-1.5">Título do Documento</label>
-            <input type="text" id="pdf-chamada-titulo" value="LISTA DE CHAMADA E PRESENÇA" class="w-full max-w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm font-semibold text-slate-800 outline-none focus:bg-white focus:border-emerald-500">
-          </div>
-          <div class="min-w-0">
-            <label class="block text-xs font-bold text-slate-600 mb-1.5">Semestre / Período</label>
-            <input type="text" id="pdf-chamada-periodo" placeholder="Ex: 2026.2" class="w-full max-w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm font-semibold text-slate-800 outline-none focus:bg-white focus:border-emerald-500">
-          </div>
-        </div>
-      </div>
-
-      <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
-        <button onclick="closeModal('modal-pdf-chamada')" class="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-50 transition">Cancelar</button>
-        <button onclick="generateChamadaPDF()" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-obsidian-900 hover:bg-obsidian-950 text-white text-sm font-semibold shadow-sm transition">
-          <i class="fa-solid fa-file-pdf text-gold-400"></i>
-          <span>Gerar PDF</span>
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modal: Gerar Cronograma em Lote -->
-  <div id="modal-bulk-aulas" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4 overflow-y-auto">
-    <div class="modal-panel bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200/80 space-y-4 my-auto overflow-hidden">
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3.5">
-        <h3 class="text-lg font-extrabold text-slate-900">Gerar Cronograma do Semestre</h3>
-        <button onclick="closeModal('modal-bulk-aulas')" class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
-      </div>
-      <form onsubmit="handleGenerateBulkAulas(event)" class="space-y-4">
-        <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1.5">Turma *</label>
-          <select id="bulk-aula-turma" required class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold outline-none focus:border-emerald-500"></select>
-        </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div class="min-w-0">
-            <label class="block text-xs font-bold text-slate-600 mb-1.5">Início do Semestre *</label>
-            <input type="date" id="bulk-aula-inicio" required class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono outline-none focus:border-emerald-500">
-          </div>
-          <div class="min-w-0">
-            <label class="block text-xs font-bold text-slate-600 mb-1.5">Fim do Semestre *</label>
-            <input type="date" id="bulk-aula-fim" required class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono outline-none focus:border-emerald-500">
-          </div>
-        </div>
-        <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1.5">Dias da Semana *</label>
-          <div class="grid grid-cols-4 gap-2 text-xs font-semibold">
-            <label class="flex items-center gap-1.5 p-2 rounded-lg border border-slate-200 cursor-pointer"><input type="checkbox" name="bulk-weekday" value="1" class="accent-emerald-600"> Seg</label>
-            <label class="flex items-center gap-1.5 p-2 rounded-lg border border-slate-200 cursor-pointer"><input type="checkbox" name="bulk-weekday" value="2" class="accent-emerald-600"> Ter</label>
-            <label class="flex items-center gap-1.5 p-2 rounded-lg border border-slate-200 cursor-pointer"><input type="checkbox" name="bulk-weekday" value="3" class="accent-emerald-600"> Qua</label>
-            <label class="flex items-center gap-1.5 p-2 rounded-lg border border-slate-200 cursor-pointer"><input type="checkbox" name="bulk-weekday" value="4" class="accent-emerald-600"> Qui</label>
-            <label class="flex items-center gap-1.5 p-2 rounded-lg border border-slate-200 cursor-pointer"><input type="checkbox" name="bulk-weekday" value="5" class="accent-emerald-600"> Sex</label>
-            <label class="flex items-center gap-1.5 p-2 rounded-lg border border-slate-200 cursor-pointer"><input type="checkbox" name="bulk-weekday" value="6" class="accent-emerald-600"> Sáb</label>
-            <label class="flex items-center gap-1.5 p-2 rounded-lg border border-slate-200 cursor-pointer"><input type="checkbox" name="bulk-weekday" value="0" class="accent-emerald-600"> Dom</label>
-          </div>
-        </div>
-        <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1.5">Horário</label>
-            <input type="text" id="bulk-aula-horario" placeholder="Ex: 19:00 - 20:30" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500">
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Novo Valor Atual Real (R$) *</label>
+            <input type="number" step="0.01" id="input-adjust-target" required oninput="updateAdjustBalancePreview()" placeholder="0.00" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-base font-mono font-extrabold text-emerald-700 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20">
           </div>
           <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1.5">Tema Base</label>
-            <input type="text" id="bulk-aula-prefixo" value="Aula Regular" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500">
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">Data do Ajuste *</label>
+            <input type="date" id="input-adjust-date" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-mono outline-none focus:border-emerald-500">
           </div>
         </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">Motivo / Observação do Ajuste</label>
+          <input type="text" id="input-adjust-reason" placeholder="Ex: Conferência de caixa / Ajuste de saldo bancário" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500">
+        </div>
+
+        <div id="adjust-diff-box" class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs flex items-center justify-between">
+          <span class="font-semibold text-slate-600">Diferença a lançar:</span>
+          <span id="adjust-diff-value" class="font-mono font-extrabold text-slate-800">R$ 0,00</span>
+        </div>
+
         <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
-          <button type="button" onclick="closeModal('modal-bulk-aulas')" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold">Cancelar</button>
-          <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm">Gerar Aulas</button>
+          <button type="button" onclick="closeModal('modal-adjust-balance')" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold">Cancelar</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm">Aplicar Ajuste</button>
         </div>
       </form>
     </div>
@@ -1771,6 +1807,7 @@
             <option value="pago">✅ PAGO (Entra no Caixa)</option>
             <option value="pendente">⏳ PENDENTE</option>
             <option value="isento">➖ ISENTO / BOLSISTA</option>
+            <option value="sem_cobranca">🚫 MÊS SEM COBRANÇA</option>
           </select>
         </div>
         <div class="grid grid-cols-2 gap-3">
@@ -1779,8 +1816,24 @@
             <input type="number" step="0.01" min="0" id="pag-valor" required class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono font-bold outline-none focus:border-emerald-500">
           </div>
           <div class="min-w-0">
-            <label class="block text-xs font-bold text-slate-600 mb-1.5">Data do Pagamento</label>
-            <input type="date" id="pag-data" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono outline-none focus:border-emerald-500">
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">Mês em que foi pago</label>
+            <div class="grid grid-cols-2 gap-1.5">
+              <select id="pag-data-mes" class="w-full rounded-xl border border-slate-200 px-2.5 py-2.5 text-xs font-semibold outline-none focus:border-emerald-500">
+                <option value="01">Jan</option>
+                <option value="02">Fev</option>
+                <option value="03">Mar</option>
+                <option value="04">Abr</option>
+                <option value="05">Mai</option>
+                <option value="06">Jun</option>
+                <option value="07">Jul</option>
+                <option value="08">Ago</option>
+                <option value="09">Set</option>
+                <option value="10">Out</option>
+                <option value="11">Nov</option>
+                <option value="12">Dez</option>
+              </select>
+              <select id="pag-data-ano" class="w-full rounded-xl border border-slate-200 px-2.5 py-2.5 text-xs font-mono font-semibold outline-none focus:border-emerald-500"></select>
+            </div>
           </div>
         </div>
         <div>
@@ -2056,6 +2109,7 @@
         whatsappMensagem: "Olá! Segue o link oficial para inscrição:\n*{titulo}*\n{link}",
         mostrarValor: true,
         mostrarResponsavel: true,
+        permitirAulaAvulsa: true,
         turmasPermitidas: [],
         camposExtras: []
       },
@@ -2076,6 +2130,7 @@
     let isPublicInscricaoMode = new URLSearchParams(window.location.search).get("inscricao") === "1";
     let customFieldsDraft = [];
     let desktopSidebarHidden = false;
+    let selectedTurmaTabId = null;
     let chartFinanceiro = null;
     let chartTurmas = null;
     let currentChamadaDraft = {};
@@ -2095,55 +2150,100 @@
       usuarios: { crumb: "Usuários & Perfis", title: "Gestão de Usuários e Permissões" }
     };
 
-    window.switchTab = (tabKey) => {
-      const admTabs = ["pagamentos", "caixa", "inscricoes", "usuarios"];
-      if (state.currentUser && state.currentUser.perfil !== "adm" && admTabs.includes(tabKey)) {
-        showToast("Acesso restrito ao perfil Administrador.", "error");
-        tabKey = "dashboard";
+    window.switchTab = (tabName) => {
+      const isAdm = state.currentUser?.perfil === "adm";
+      const admTabs = new Set(["pagamentos", "caixa", "inscricoes", "usuarios"]);
+      if (admTabs.has(tabName) && !isAdm) {
+        tabName = "dashboard";
       }
 
       document.querySelectorAll(".tab-section").forEach(sec => sec.classList.add("hidden"));
-      const target = document.getElementById(`tab-${tabKey}`);
+      const target = document.getElementById(`tab-${tabName}`);
       if (target) target.classList.remove("hidden");
 
       document.querySelectorAll(".sidebar-nav-btn").forEach(btn => {
-        btn.classList.toggle("tab-active", btn.dataset.tab === tabKey);
+        btn.classList.toggle("tab-active", btn.dataset.tab === tabName);
       });
 
-      if (TAB_META[tabKey]) {
-        document.getElementById("breadcrumb-current").textContent = TAB_META[tabKey].crumb;
-        document.getElementById("page-title").textContent = TAB_META[tabKey].title;
-      }
+      const meta = TAB_META[tabName] || { crumb: tabName, title: tabName };
+      const crumbEl = document.getElementById("breadcrumb-current");
+      const titleEl = document.getElementById("page-title");
+      if (crumbEl) crumbEl.textContent = meta.crumb;
+      if (titleEl) titleEl.textContent = meta.title;
 
-      document.getElementById("sidebar").classList.add("-translate-x-full");
-      document.getElementById("sidebar-backdrop").classList.add("hidden");
-
-      if (tabKey === "dashboard") renderDashboard();
-      if (tabKey === "turmas") { renderTurmasGrid(); renderAlunosTable(); }
-      if (tabKey === "aulas") renderAulasSemestre();
-      if (tabKey === "chamada") loadChamadaView();
-      if (tabKey === "atividades") renderAtividadesSection();
-      if (tabKey === "pagamentos") renderPagamentosGrid();
-      if (tabKey === "caixa") renderCaixaSection();
-      if (tabKey === "inscricoes") renderInscricoesAdminSection();
-      if (tabKey === "usuarios") renderUsuariosTable();
+      closeMobileDrawer();
+      refreshAllViews();
     };
 
-    window.toggleDesktopSidebar = (forceHidden = null) => {
-      desktopSidebarHidden = typeof forceHidden === "boolean" ? forceHidden : !desktopSidebarHidden;
+    window.toggleDesktopSidebar = () => {
+      desktopSidebarHidden = !desktopSidebarHidden;
       const sidebar = document.getElementById("sidebar");
       const wrapper = document.getElementById("main-content-wrapper");
       const label = document.getElementById("desktop-sidebar-toggle-label");
-
       if (sidebar) {
-        sidebar.classList.toggle("lg:-translate-x-full", desktopSidebarHidden);
         sidebar.classList.toggle("lg:translate-x-0", !desktopSidebarHidden);
+        sidebar.classList.toggle("lg:-translate-x-full", desktopSidebarHidden);
       }
       if (wrapper) {
         wrapper.classList.toggle("lg:pl-[260px]", !desktopSidebarHidden);
+        wrapper.classList.toggle("lg:pl-0", desktopSidebarHidden);
       }
       if (label) {
         label.textContent = desktopSidebarHidden ? "Mostrar Menu" : "Menu";
+      }
+    };
+
+    // ==================== CONFIGURAÇÕES (APROVAÇÃO POR TURMA & SALDO INICIAL) ====================
+    function getTurmaApprovalCriteria(turmaId) {
+      const t = state.turmas.find(x => x.id === turmaId);
+      return {
+        minApproval: Number(t?.minApproval ?? state.config.minApproval ?? 75),
+        useGradeApproval: t?.useGradeApproval !== undefined ? Boolean(t.useGradeApproval) : Boolean(state.config.useGradeApproval),
+        minGrade: Number(t?.minGrade ?? state.config.minGrade ?? 7)
+      };
+    }
+
+    window.openApprovalModal = (turmaId = null) => {
+      const targetId = turmaId || selectedTurmaTabId || state.turmas[0]?.id;
+      const turma = state.turmas.find(t => t.id === targetId);
+      if (!turma) {
+        showToast("Cadastre uma turma primeiro.", "info");
+        return;
+      }
+      const crit = getTurmaApprovalCriteria(turma.id);
+      document.getElementById("approval-turma-id").value = turma.id;
+      document.getElementById("approval-modal-turma-name").textContent = turma.nome;
+      document.getElementById("input-approval-range").value = crit.minApproval;
+      document.getElementById("input-approval-number").value = crit.minApproval;
+      document.getElementById("input-turma-grade-enabled").checked = crit.useGradeApproval;
+      document.getElementById("input-turma-grade-min").value = crit.minGrade.toFixed(1);
+      document.getElementById("turma-grade-box").classList.toggle("opacity-50", !crit.useGradeApproval);
+      openModal("modal-approval");
+    };
+
+    window.saveApprovalConfig = async () => {
+      const turmaId = document.getElementById("approval-turma-id").value;
+      const val = Math.min(100, Math.max(1, Number(document.getElementById("input-approval-number").value || 75)));
+      const useGradeApproval = document.getElementById("input-turma-grade-enabled").checked;
+      const minGrade = Math.max(0, Number(document.getElementById("input-turma-grade-min").value || 0));
+      if (!turmaId) return;
+      try {
+        await updateDoc(doc(db, "gestao_itf_turmas", turmaId), {
+          minApproval: val,
+          useGradeApproval,
+          minGrade
+        });
+        const t = state.turmas.find(x => x.id === turmaId);
+        if (t) {
+          t.minApproval = val;
+          t.useGradeApproval = useGradeApproval;
+          t.minGrade = minGrade;
+        }
+        refreshAllViews();
+        closeModal("modal-approval");
+        showToast(`Critério da turma "${t?.nome || ""}" atualizado!`);
+      } catch (e) {
+        handleFirestoreError(e, "salvar critério da turma");
       }
     };
 
@@ -2270,6 +2370,7 @@
         whatsappMensagem: document.getElementById("cfg-insc-whatsapp-msg").value.trim() || "Olá! Segue o link oficial para inscrição:\n*{titulo}*\n{link}",
         mostrarValor: document.getElementById("cfg-insc-mostrar-valor").checked,
         mostrarResponsavel: document.getElementById("cfg-insc-mostrar-responsavel").checked,
+        permitirAulaAvulsa: document.getElementById("cfg-insc-permitir-aula-avulsa").checked,
         turmasPermitidas: selectedTurmas,
         camposExtras: validCustom
       };
@@ -2309,6 +2410,7 @@
         document.getElementById("cfg-insc-whatsapp-msg").value = cfg.whatsappMensagem || "Olá! Segue o link oficial para inscrição:\n*{titulo}*\n{link}";
         document.getElementById("cfg-insc-mostrar-valor").checked = cfg.mostrarValor !== false;
         document.getElementById("cfg-insc-mostrar-responsavel").checked = cfg.mostrarResponsavel !== false;
+        document.getElementById("cfg-insc-permitir-aula-avulsa").checked = cfg.permitirAulaAvulsa !== false;
 
         const turmasWrap = document.getElementById("cfg-insc-turmas-list");
         const allowed = new Set(cfg.turmasPermitidas || []);
@@ -2374,7 +2476,10 @@
               </div>
               ${i.responsavel ? `<div class="text-[11px] text-slate-400">Resp: ${escapeHtml(i.responsavel)}</div>` : ""}
             </td>
-            <td class="py-3 px-4 text-xs font-bold text-slate-700">${escapeHtml(turma?.nome || i.turmaNome || "Não definida")}</td>
+            <td class="py-3 px-4 text-xs font-bold text-slate-700">
+              <div>${escapeHtml(turma?.nome || i.turmaNome || "Não definida")}</div>
+              ${i.tipoInscricao === "avulso" ? `<span class="inline-block mt-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200"><i class="fa-solid fa-calendar-day mr-1"></i>Aula Específica: ${escapeHtml(i.aulaEspecificaLabel || formatDateBR(i.aulaEspecificaData))}</span>` : `<span class="inline-block mt-1 text-[10px] font-semibold text-slate-400">Matrícula Regular</span>`}
+            </td>
             <td class="py-3 px-4 max-w-xs">${extrasList || `<span class="text-xs text-slate-400">—</span>`}</td>
             <td class="py-3 px-4">
               <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${isDone ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-amber-50 text-amber-800 border border-amber-200"}">
@@ -2399,20 +2504,37 @@
         return;
       }
 
+      const isAvulso = insc.tipoInscricao === "avulso";
+      const dataAvulsa = isAvulso ? (insc.aulaEspecificaData || getTodayISO()) : "";
+
       try {
-        await addDoc(collection(db, "gestao_itf_alunos"), {
+        const ref = await addDoc(collection(db, "gestao_itf_alunos"), {
           nome: insc.nome,
           turmaId: turma.id,
+          tipo: isAvulso ? "avulso" : "regular",
+          dataAvulsa,
           telefone: insc.telefone || "",
-          mensalidade: Number(turma.mensalidade || 0),
+          mensalidade: isAvulso ? 0 : Number(turma.mensalidade || 0),
           responsavel: insc.responsavel || "",
           status: "ativo"
         });
+        if (isAvulso && dataAvulsa) {
+          const docIdChamada = `${turma.id}_${dataAvulsa}`;
+          const existingChamada = state.chamadas.find(c => c.id === docIdChamada);
+          const updatedRegistros = { ...(existingChamada?.registros || {}), [ref.id]: "P" };
+          await setDoc(doc(db, "gestao_itf_chamadas", docIdChamada), {
+            turmaId: turma.id,
+            data: dataAvulsa,
+            registros: updatedRegistros
+          });
+        }
         await updateDoc(doc(db, "gestao_itf_inscricoes", inscId), {
           status: "matriculado",
           matriculadoEm: new Date().toISOString()
         });
-        showToast(`${insc.nome} matriculado(a) em ${turma.nome}!`);
+        showToast(isAvulso
+          ? `${insc.nome} inscrito(a) na aula de ${formatDateBR(dataAvulsa)} (${turma.nome})!`
+          : `${insc.nome} matriculado(a) em ${turma.nome}!`);
       } catch (err) {
         handleFirestoreError(err, "matricular candidato");
       }
@@ -2472,20 +2594,32 @@
           ? turmasDisponiveis.map(t => `<option value="${t.id}">${escapeHtml(t.nome)}${t.horario ? " — " + escapeHtml(t.horario) : ""}</option>`).join("")
           : `<option value="">Turma Geral</option>`;
         if ([...turmaSel.options].some(o => o.value === prev)) turmaSel.value = prev;
-        updatePublicInscricaoFeeInfo();
       }
 
+      const allowAvulso = cfg.permitirAulaAvulsa !== false;
+      const modWrapper = document.getElementById("pub-insc-modalidade-wrapper");
+      const modSel = document.getElementById("pub-insc-modalidade");
+      if (modWrapper && modSel) {
+        modWrapper.classList.toggle("hidden", !allowAvulso);
+        if (!allowAvulso) modSel.value = "regular";
+      }
+      togglePublicInscricaoModalidade();
+
       const customWrap = document.getElementById("pub-insc-custom-fields");
-      const extras = Array.isArray(cfg.camposExtras) ? cfg.camposExtras : [];
       if (customWrap) {
-        customWrap.innerHTML = extras.map(f => {
+        const extras = Array.isArray(cfg.camposExtras) ? cfg.camposExtras : [];
+        customWrap.innerHTML = extras.map((f, idx) => {
           const reqAttr = f.obrigatorio ? "required" : "";
-          const star = f.obrigatorio ? `<span class="text-rose-500">*</span>` : "";
+          const reqMark = f.obrigatorio ? ` <span class="text-rose-500">*</span>` : "";
+          const labelHtml = `<label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">${escapeHtml(f.label)}${reqMark}</label>`;
           if (f.tipo === "select") {
-            const opts = String(f.opcoes || "").split(",").map(s => s.trim()).filter(Boolean);
+            const opts = String(f.opcoes || "")
+              .split(",")
+              .map(o => o.trim())
+              .filter(Boolean);
             return `
               <div>
-                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">${escapeHtml(f.label)} ${star}</label>
+                ${labelHtml}
                 <select data-pub-extra-label="${escapeHtml(f.label)}" ${reqAttr} class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:border-emerald-500 outline-none">
                   <option value="">Selecione...</option>
                   ${opts.map(o => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join("")}
@@ -2496,25 +2630,75 @@
           if (f.tipo === "textarea") {
             return `
               <div>
-                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">${escapeHtml(f.label)} ${star}</label>
-                <textarea data-pub-extra-label="${escapeHtml(f.label)}" rows="2" ${reqAttr} class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:border-emerald-500 outline-none"></textarea>
+                ${labelHtml}
+                <textarea rows="2" data-pub-extra-label="${escapeHtml(f.label)}" ${reqAttr} class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:border-emerald-500 outline-none"></textarea>
               </div>
             `;
           }
+          const inputType = f.tipo === "date" ? "date" : "text";
           return `
             <div>
-              <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">${escapeHtml(f.label)} ${star}</label>
-              <input type="${f.tipo === "date" ? "date" : "text"}" data-pub-extra-label="${escapeHtml(f.label)}" ${reqAttr} class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:border-emerald-500 outline-none">
+              ${labelHtml}
+              <input type="${inputType}" data-pub-extra-label="${escapeHtml(f.label)}" ${reqAttr} class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:border-emerald-500 outline-none">
             </div>
           `;
         }).join("");
       }
     }
 
+    window.populatePublicInscricaoAulasEspecificas = () => {
+      const turmaId = document.getElementById("pub-insc-turma")?.value;
+      const aulaSel = document.getElementById("pub-insc-aula-especifica");
+      const emptyMsg = document.getElementById("pub-insc-aula-empty-msg");
+      if (!aulaSel) return;
+
+      const todayIso = getTodayISO();
+      const chamadasDates = new Set(state.chamadas.filter(c => c.turmaId === turmaId).map(c => c.data));
+      const allAulasTurma = state.aulasSemestre
+        .filter(a => a.turmaId === turmaId)
+        .sort((a, b) => (a.data || "").localeCompare(b.data || ""));
+
+      const futuras = allAulasTurma.filter(a => !chamadasDates.has(a.data) && (a.data || "") >= todayIso);
+      const disponiveis = futuras.length > 0 ? futuras : allAulasTurma.filter(a => !chamadasDates.has(a.data));
+
+      if (!disponiveis.length) {
+        aulaSel.innerHTML = `<option value="">Nenhuma aula disponível nesta turma</option>`;
+        emptyMsg?.classList.remove("hidden");
+        return;
+      }
+
+      emptyMsg?.classList.add("hidden");
+      const prev = aulaSel.value;
+      aulaSel.innerHTML = disponiveis.map((au) => {
+        const idxGlobal = allAulasTurma.findIndex(x => x.id === au.id) + 1;
+        const label = `Aula #${String(idxGlobal).padStart(2, "0")} • ${formatDateBR(au.data)} (${getWeekdayName(au.data)})${au.horario ? " • " + au.horario : ""} — ${au.tema || "Aula Regular"}`;
+        return `<option value="${au.id}" data-aula-data="${au.data}" data-aula-label="${escapeHtml(label)}">${escapeHtml(label)}</option>`;
+      }).join("");
+      if ([...aulaSel.options].some(o => o.value === prev)) aulaSel.value = prev;
+    };
+
+    window.togglePublicInscricaoModalidade = () => {
+      const mod = document.getElementById("pub-insc-modalidade")?.value || "regular";
+      const isAvulso = mod === "avulso";
+      const aulaWrap = document.getElementById("pub-insc-aula-especifica-wrapper");
+      const aulaSel = document.getElementById("pub-insc-aula-especifica");
+      if (aulaWrap) aulaWrap.classList.toggle("hidden", !isAvulso);
+      if (aulaSel) aulaSel.required = isAvulso;
+      if (isAvulso) populatePublicInscricaoAulasEspecificas();
+      updatePublicInscricaoFeeInfo();
+    };
+
+    window.onPublicInscricaoTurmaChange = () => {
+      const mod = document.getElementById("pub-insc-modalidade")?.value || "regular";
+      if (mod === "avulso") populatePublicInscricaoAulasEspecificas();
+      updatePublicInscricaoFeeInfo();
+    };
+
     window.updatePublicInscricaoFeeInfo = () => {
       const feeEl = document.getElementById("pub-insc-fee-info");
       if (!feeEl) return;
-      if (state.inscricaoConfig.mostrarValor === false) {
+      const mod = document.getElementById("pub-insc-modalidade")?.value || "regular";
+      if (mod === "avulso" || state.inscricaoConfig.mostrarValor === false) {
         feeEl.classList.add("hidden");
         return;
       }
@@ -2532,6 +2716,23 @@
       e.preventDefault();
       const turmaId = document.getElementById("pub-insc-turma").value;
       const turma = state.turmas.find(t => t.id === turmaId);
+      const tipoInscricao = document.getElementById("pub-insc-modalidade")?.value || "regular";
+      let aulaEspecificaId = "";
+      let aulaEspecificaData = "";
+      let aulaEspecificaLabel = "";
+
+      if (tipoInscricao === "avulso") {
+        const aulaSel = document.getElementById("pub-insc-aula-especifica");
+        const opt = aulaSel?.selectedOptions?.[0];
+        aulaEspecificaId = aulaSel?.value || "";
+        aulaEspecificaData = opt?.dataset?.aulaData || "";
+        aulaEspecificaLabel = opt?.dataset?.aulaLabel || "";
+        if (!aulaEspecificaId || !aulaEspecificaData) {
+          showToast("Selecione uma aula específica disponível.", "error");
+          return;
+        }
+      }
+
       const respostasExtras = {};
       document.querySelectorAll("[data-pub-extra-label]").forEach(el => {
         const lbl = el.dataset.pubExtraLabel;
@@ -2541,6 +2742,10 @@
       const payload = {
         turmaId: turmaId || "",
         turmaNome: turma?.nome || "Turma Geral",
+        tipoInscricao,
+        aulaEspecificaId,
+        aulaEspecificaData,
+        aulaEspecificaLabel,
         nome: document.getElementById("pub-insc-nome").value.trim(),
         telefone: document.getElementById("pub-insc-telefone").value.trim(),
         responsavel: document.getElementById("pub-insc-responsavel").value.trim(),
@@ -2562,7 +2767,7 @@
       document.getElementById("pub-insc-form").reset();
       document.getElementById("pub-insc-success").classList.add("hidden");
       document.getElementById("pub-insc-form").classList.remove("hidden");
-      updatePublicInscricaoFeeInfo();
+      togglePublicInscricaoModalidade();
     };
 
     // ==================== UTILITÁRIOS ====================
@@ -2579,7 +2784,13 @@
 
     function formatDateBR(isoStr) {
       if (!isoStr || !isoStr.includes("-")) return isoStr || "-";
-      const [y, m, d] = isoStr.split("-");
+      const parts = isoStr.split("-");
+      if (parts.length === 2) {
+        const [y, m] = parts;
+        const mObj = MONTHS_PT.find(x => x.num === m);
+        return mObj ? `${mObj.name}/${y}` : `${m}/${y}`;
+      }
+      const [y, m, d] = parts;
       return `${d}/${m}/${y}`;
     }
 
@@ -2678,7 +2889,7 @@
       const curMonth = String(now.getMonth() + 1).padStart(2, "0");
       const years = [curYear - 1, curYear, curYear + 1];
 
-      ["dash-filter-ano", "pag-ano", "caixa-ano", "pdf-balanco-ano"].forEach(id => {
+      ["dash-filter-ano", "pag-ano", "pag-data-ano", "caixa-ano", "pdf-balanco-ano"].forEach(id => {
         const sel = document.getElementById(id);
         if (!sel) return;
         sel.innerHTML = years.map(y => `<option value="${y}" ${y === curYear ? "selected" : ""}>${y}</option>`).join("");
@@ -2711,7 +2922,7 @@
         ? sorted.map(t => `<option value="${t.id}">${escapeHtml(t.nome)}</option>`).join("")
         : `<option value="">Cadastre uma turma primeiro</option>`;
 
-      ["dash-filter-turma", "alunos-filter-turma", "pag-turma", "insc-filter-turma"].forEach(id => {
+      ["dash-filter-turma", "pag-turma", "insc-filter-turma"].forEach(id => {
         const el = document.getElementById(id);
         if (!el) return;
         const prev = el.value;
@@ -2719,7 +2930,7 @@
         if ([...el.options].some(o => o.value === prev)) el.value = prev;
       });
 
-      ["aulas-filter-turma", "chamada-turma", "ativ-turma", "bulk-aula-turma", "single-aula-turma", "aluno-turma"].forEach(id => {
+      ["aulas-filter-turma", "chamada-turma", "ativ-turma", "bulk-aula-turma", "single-aula-turma", "aluno-turma", "import-alunos-turma"].forEach(id => {
         const el = document.getElementById(id);
         if (!el) return;
         const prev = el.value;
@@ -2757,7 +2968,6 @@
       syncAllTurmaSelects();
       renderDashboard();
       renderTurmasGrid();
-      renderAlunosTable();
       renderAulasSemestre();
       loadChamadaView();
       renderAtividadesSection();
@@ -3163,30 +3373,89 @@
       }
     };
 
-    window.openGradeConfigModal = () => {
-      const enabled = Boolean(state.config.useGradeApproval);
-      document.getElementById("input-grade-enabled").checked = enabled;
-      document.getElementById("input-grade-min").value = Number(state.config.minGrade ?? 7).toFixed(1);
-      document.getElementById("grade-value-box").classList.toggle("opacity-50", !enabled);
-      openModal("modal-grade-config");
+    function getCurrentTotalBalance() {
+      const totalEntradasMensalidades = Object.values(state.pagamentos)
+        .filter(p => p.status === "pago")
+        .reduce((a, b) => a + Number(b.valor || 0), 0);
+      const totalEntradasAvulsas = state.entradasAvulsas.reduce((a, b) => a + Number(b.valor || 0), 0);
+      const totalSaidas = state.saidas.reduce((a, b) => a + Number(b.valor || 0), 0);
+      return Number(state.config.initialBalance || 0) + totalEntradasMensalidades + totalEntradasAvulsas - totalSaidas;
+    }
+
+    window.openAdjustCurrentBalanceModal = () => {
+      const current = getCurrentTotalBalance();
+      document.getElementById("adjust-system-balance").textContent = formatBRL(current);
+      document.getElementById("input-adjust-target").value = current.toFixed(2);
+      document.getElementById("input-adjust-date").value = getTodayISO();
+      document.getElementById("input-adjust-reason").value = "";
+      updateAdjustBalancePreview();
+      openModal("modal-adjust-balance");
     };
 
-    window.saveGradeConfig = async () => {
-      const useGradeApproval = document.getElementById("input-grade-enabled").checked;
-      const minGrade = Math.max(0, Number(document.getElementById("input-grade-min").value || 0));
+    window.updateAdjustBalancePreview = () => {
+      const current = getCurrentTotalBalance();
+      const target = Number(document.getElementById("input-adjust-target")?.value || 0);
+      const diff = Number((target - current).toFixed(2));
+      const box = document.getElementById("adjust-diff-box");
+      const valEl = document.getElementById("adjust-diff-value");
+      if (!box || !valEl) return;
+
+      if (Math.abs(diff) < 0.005) {
+        box.className = "p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs flex items-center justify-between";
+        valEl.className = "font-mono font-extrabold text-slate-600";
+        valEl.textContent = "Sem alteração (R$ 0,00)";
+      } else if (diff > 0) {
+        box.className = "p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs flex items-center justify-between";
+        valEl.className = "font-mono font-extrabold text-emerald-700";
+        valEl.textContent = `+ ${formatBRL(diff)} (Entrada de Ajuste)`;
+      } else {
+        box.className = "p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs flex items-center justify-between";
+        valEl.className = "font-mono font-extrabold text-rose-700";
+        valEl.textContent = `- ${formatBRL(Math.abs(diff))} (Saída de Ajuste)`;
+      }
+    };
+
+    window.handleSaveAdjustBalance = async (e) => {
+      e.preventDefault();
+      const current = getCurrentTotalBalance();
+      const target = Number(document.getElementById("input-adjust-target").value || 0);
+      const diff = Number((target - current).toFixed(2));
+      const dataIso = document.getElementById("input-adjust-date").value || getTodayISO();
+      const reason = document.getElementById("input-adjust-reason").value.trim() || "Ajuste manual de saldo em caixa";
+
+      if (Math.abs(diff) < 0.005) {
+        closeModal("modal-adjust-balance");
+        showToast("O valor informado já é igual ao saldo atual.", "info");
+        return;
+      }
+
       try {
-        await setDoc(doc(db, "gestao_itf_config", "geral"), { useGradeApproval, minGrade }, { merge: true });
-        state.config.useGradeApproval = useGradeApproval;
-        state.config.minGrade = minGrade;
-        refreshAllViews();
-        closeModal("modal-grade-config");
-        showToast(useGradeApproval ? `Média mínima definida para ${minGrade.toFixed(1)}.` : "Aprovação por média desativada.");
-      } catch (e) {
-        handleFirestoreError(e, "salvar média de aprovação");
+        if (diff > 0) {
+          await addDoc(collection(db, "gestao_itf_entradas"), {
+            descricao: `Ajuste de Saldo: ${reason}`,
+            valor: diff,
+            data: dataIso,
+            categoria: "Ajuste de Caixa",
+            forma: "Ajuste Manual"
+          });
+        } else {
+          await addDoc(collection(db, "gestao_itf_saidas"), {
+            descricao: `Ajuste de Saldo: ${reason}`,
+            valor: Math.abs(diff),
+            data: dataIso,
+            categoria: "Ajuste de Caixa",
+            comprovante: null
+          });
+        }
+        closeModal("modal-adjust-balance");
+        showToast(`Saldo atual ajustado para ${formatBRL(target)}!`);
+      } catch (err) {
+        handleFirestoreError(err, "ajustar saldo atual");
       }
     };
 
     function getAlunoGradeStats(alunoId, turmaId) {
+      const crit = getTurmaApprovalCriteria(turmaId);
       const items = state.atividades.filter(a => a.turmaId === turmaId && (a.modoAvaliacao || "nota") === "nota");
       let sum = 0;
       let count = 0;
@@ -3201,12 +3470,13 @@
         }
       });
       const avg = count > 0 ? sum / count : null;
-      const passed = !state.config.useGradeApproval || (avg !== null && avg >= Number(state.config.minGrade ?? 7));
-      return { avg, count, passed };
+      const passed = !crit.useGradeApproval || (avg !== null && avg >= crit.minGrade);
+      return { avg, count, passed, crit };
     }
 
     // ==================== CÁLCULO DE FREQUÊNCIA (JUSTIFICADO = PRESENTE) ====================
     function getAlunoAttendanceStats(alunoId, turmaId) {
+      const crit = getTurmaApprovalCriteria(turmaId);
       const chamadasTurma = state.chamadas.filter(c => c.turmaId === turmaId);
       let presentes = 0, justificadas = 0, faltas = 0, total = 0;
 
@@ -3219,19 +3489,25 @@
 
       const effectivePresent = presentes + justificadas;
       const percent = total > 0 ? Math.round((effectivePresent / total) * 100) : 100;
-      const approved = percent >= state.config.minApproval;
-      return { presentes, justificadas, faltas, total, effectivePresent, percent, approved };
+      const approved = percent >= crit.minApproval;
+      return { presentes, justificadas, faltas, total, effectivePresent, percent, approved, minApproval: crit.minApproval };
     }
 
     // ==================== TURMAS & ALUNOS ====================
     window.openTurmaModal = (turmaId = null) => {
       const t = turmaId ? state.turmas.find(x => x.id === turmaId) : null;
+      const crit = t ? getTurmaApprovalCriteria(t.id) : { minApproval: state.config.minApproval ?? 75, useGradeApproval: false, minGrade: 7 };
       document.getElementById("modal-turma-title").textContent = t ? "Editar Turma" : "Nova Turma";
       document.getElementById("turma-id").value = t ? t.id : "";
       document.getElementById("turma-nome").value = t ? t.nome : "";
       document.getElementById("turma-horario").value = t ? (t.horario || "") : "";
       document.getElementById("turma-mensalidade").value = t ? (t.mensalidade ?? 100) : "100.00";
       document.getElementById("turma-professor").value = t ? (t.professor || "") : "";
+      document.getElementById("turma-min-approval").value = crit.minApproval;
+      document.getElementById("turma-use-grade").checked = crit.useGradeApproval;
+      const gradeInput = document.getElementById("turma-min-grade");
+      gradeInput.value = crit.minGrade.toFixed(1);
+      gradeInput.disabled = !crit.useGradeApproval;
       openModal("modal-turma");
     };
 
@@ -3242,7 +3518,10 @@
         nome: document.getElementById("turma-nome").value.trim(),
         horario: document.getElementById("turma-horario").value.trim(),
         mensalidade: Number(document.getElementById("turma-mensalidade").value || 0),
-        professor: document.getElementById("turma-professor").value.trim()
+        professor: document.getElementById("turma-professor").value.trim(),
+        minApproval: Math.min(100, Math.max(1, Number(document.getElementById("turma-min-approval").value || 75))),
+        useGradeApproval: document.getElementById("turma-use-grade").checked,
+        minGrade: Math.max(0, Number(document.getElementById("turma-min-grade").value || 0))
       };
       try {
         if (id) {
@@ -3258,90 +3537,455 @@
     };
 
     window.deleteTurma = (id) => {
-      openConfirmModal("Excluir Turma", "Deseja remover esta turma? Os alunos vinculados permanecerão no banco.", async () => {
+      const turma = state.turmas.find(t => t.id === id);
+      const alunosDaTurma = state.alunos.filter(a => a.turmaId === id);
+      const qtdAlunos = alunosDaTurma.length;
+      const msg = qtdAlunos > 0
+        ? `Deseja remover a turma "${turma?.nome || ""}" e excluir permanentemente os ${qtdAlunos} ${qtdAlunos === 1 ? "aluno matriculado" : "alunos matriculados"} nela?`
+        : `Deseja remover a turma "${turma?.nome || ""}"?`;
+
+      openConfirmModal("Excluir Turma e Alunos", msg, async () => {
         try {
-          await deleteDoc(doc(db, "gestao_itf_turmas", id));
+          const batch = writeBatch(db);
+          batch.delete(doc(db, "gestao_itf_turmas", id));
+          alunosDaTurma.forEach(a => batch.delete(doc(db, "gestao_itf_alunos", a.id)));
+          await batch.commit();
+
           state.turmas = state.turmas.filter(t => t.id !== id);
+          state.alunos = state.alunos.filter(a => a.turmaId !== id);
+          if (selectedTurmaTabId === id) selectedTurmaTabId = null;
           refreshAllViews();
-          showToast("Turma excluída.");
+          showToast(qtdAlunos > 0 ? `Turma e ${qtdAlunos} ${qtdAlunos === 1 ? "aluno excluído" : "alunos excluídos"}.` : "Turma excluída.");
         } catch (e) {
-          handleFirestoreError(e, "excluir turma");
+          handleFirestoreError(e, "excluir turma e alunos");
         }
       });
+    };
+
+    window.selectTurmaTab = (tabId) => {
+      selectedTurmaTabId = tabId;
+      renderTurmasGrid();
     };
 
     function renderTurmasGrid() {
       const grid = document.getElementById("turmas-grid");
       if (!grid) return;
+      const query = (document.getElementById("alunos-search")?.value || "").toLowerCase().trim();
+
       if (!state.turmas.length) {
-        grid.innerHTML = `<div class="col-span-full text-center py-8 text-sm text-slate-400 border border-dashed border-slate-200 rounded-2xl">Nenhuma turma cadastrada. Clique em <strong>Nova Turma</strong> para começar.</div>`;
+        grid.innerHTML = `<div class="text-center py-10 text-sm text-slate-400 border border-dashed border-slate-200 rounded-2xl">Nenhuma turma cadastrada. Clique em <strong>Nova Turma</strong> para começar.</div>`;
         return;
       }
-      grid.innerHTML = state.turmas.map(t => {
-        const countAlunos = state.alunos.filter(a => a.turmaId === t.id && a.status !== "inativo").length;
-        const countAulas = state.aulasSemestre.filter(a => a.turmaId === t.id).length;
-        return `
-          <div class="p-4 rounded-2xl border border-slate-200/90 bg-slate-50/50 hover:bg-white hover:border-emerald-300 transition flex flex-col justify-between gap-3">
-            <div>
-              <div class="flex items-start justify-between gap-2">
-                <h4 class="font-extrabold text-slate-900 text-base">${escapeHtml(t.nome)}</h4>
-                <div class="flex items-center gap-1">
-                  <button onclick="openTurmaModal('${t.id}')" class="w-7 h-7 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 flex items-center justify-center"><i class="fa-solid fa-pen text-xs"></i></button>
-                  <button onclick="deleteTurma('${t.id}')" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center"><i class="fa-solid fa-trash text-xs"></i></button>
+
+      const sortedTurmas = [...state.turmas].sort((a, b) => (a.nome || "").localeCompare(b.nome || ""));
+      const validTurmaIds = new Set(sortedTurmas.map(t => t.id));
+      const semTurma = state.alunos.filter(a => !validTurmaIds.has(a.turmaId));
+
+      const availableTabs = [
+        ...sortedTurmas.map(t => ({
+          id: t.id,
+          label: t.nome,
+          count: state.alunos.filter(a => a.turmaId === t.id).length,
+          matchCount: query
+            ? state.alunos.filter(a => a.turmaId === t.id && ((a.nome || "").toLowerCase().includes(query) || (a.telefone || "").toLowerCase().includes(query))).length
+            : state.alunos.filter(a => a.turmaId === t.id).length
+        })),
+        ...(semTurma.length ? [{
+          id: "__sem_turma__",
+          label: "Sem Turma",
+          count: semTurma.length,
+          matchCount: query
+            ? semTurma.filter(a => (a.nome || "").toLowerCase().includes(query) || (a.telefone || "").toLowerCase().includes(query)).length
+            : semTurma.length
+        }] : [])
+      ];
+
+      if (!selectedTurmaTabId || !availableTabs.some(tab => tab.id === selectedTurmaTabId)) {
+        selectedTurmaTabId = availableTabs[0].id;
+      }
+
+      if (query) {
+        const currentTab = availableTabs.find(tab => tab.id === selectedTurmaTabId);
+        if (currentTab && currentTab.matchCount === 0) {
+          const firstMatch = availableTabs.find(tab => tab.matchCount > 0);
+          if (firstMatch) selectedTurmaTabId = firstMatch.id;
+        }
+      }
+
+      const renderAlunoRows = (alunosList) => {
+        if (!alunosList.length) {
+          return `<tr><td colspan="6" class="py-8 text-center text-xs text-slate-400">Nenhum aluno ${query ? "encontrado para esta busca" : "matriculado nesta turma"}.</td></tr>`;
+        }
+
+        return alunosList.map(a => {
+          const st = getAlunoAttendanceStats(a.id, a.turmaId);
+          const gStats = getAlunoGradeStats(a.id, a.turmaId);
+          const waUrl = buildWhatsAppUrl(a.telefone);
+
+          const aulasTurma = state.aulasSemestre.filter(au => au.turmaId === a.turmaId);
+          const chamadasDates = new Set(state.chamadas.filter(c => c.turmaId === a.turmaId).map(c => c.data));
+          const totalPlanejadas = aulasTurma.length;
+          const todasAulasOcorreram = totalPlanejadas > 0
+            ? aulasTurma.every(au => chamadasDates.has(au.data))
+            : false;
+
+          const reprovadoFalta = st.total > 0 && !st.approved;
+          const reprovadoNota = gStats.crit.useGradeApproval && gStats.avg !== null && !gStats.passed;
+
+          let situacaoLabel = "Em curso";
+          let situacaoClass = "bg-sky-50 text-sky-700 border border-sky-200";
+
+          if (reprovadoFalta) {
+            situacaoLabel = "Reprovado (Falta)";
+            situacaoClass = "bg-rose-50 text-rose-700 border border-rose-200";
+          } else if (reprovadoNota) {
+            situacaoLabel = "Reprovado (Nota)";
+            situacaoClass = "bg-rose-50 text-rose-700 border border-rose-200";
+          } else if (todasAulasOcorreram) {
+            situacaoLabel = "Aprovado";
+            situacaoClass = "bg-emerald-50 text-emerald-700 border border-emerald-200";
+          }
+
+          return `
+            <tr class="hover:bg-slate-50/80 transition">
+              <td class="py-3 px-4">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-bold text-slate-900">${escapeHtml(a.nome)}</span>
+                  ${a.tipo === "avulso" ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200">Aula Avulsa${a.dataAvulsa ? " • " + formatDateBR(a.dataAvulsa) : ""}</span>` : ""}
                 </div>
-              </div>
-              <p class="text-xs text-slate-500 mt-1"><i class="fa-regular fa-clock mr-1 text-emerald-600"></i> ${escapeHtml(t.horario || "Horário não definido")}</p>
-              <p class="text-xs text-slate-500 mt-0.5"><i class="fa-solid fa-chalkboard-user mr-1 text-slate-400"></i> ${escapeHtml(t.professor || "Instrutor não informado")}</p>
+              </td>
+              <td class="py-3 px-4 font-mono font-semibold text-slate-700 whitespace-nowrap">${formatBRL(a.mensalidade)}</td>
+              <td class="py-3 px-4 text-center font-mono font-extrabold ${st.approved ? "text-emerald-700" : "text-rose-600"} whitespace-nowrap">${st.percent}%</td>
+              <td class="py-3 px-4 whitespace-nowrap">
+                <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${situacaoClass}">
+                  ${situacaoLabel}
+                </span>
+              </td>
+              <td class="py-3 px-4 whitespace-nowrap">
+                <span class="px-2.5 py-0.5 rounded-md text-[11px] font-semibold ${a.status === "inativo" ? "bg-slate-100 text-slate-500" : "bg-emerald-50/80 text-emerald-700"}">
+                  ${a.status === "inativo" ? "Inativo" : "Ativo"}
+                </span>
+              </td>
+              <td class="py-3 px-4 text-center whitespace-nowrap">
+                <div class="inline-flex items-center justify-center gap-1.5">
+                  ${waUrl ? `<a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="w-8 h-8 rounded-lg inline-flex items-center justify-center bg-emerald-50 text-emerald-600 hover:bg-emerald-600 hover:text-white border border-emerald-200/70 transition" title="Abrir WhatsApp"><i class="fa-brands fa-whatsapp text-sm"></i></a>` : ""}
+                  <button onclick="openAlunoModal('${a.id}')" class="w-8 h-8 rounded-lg inline-flex items-center justify-center bg-slate-50 text-slate-500 hover:bg-slate-200/70 hover:text-slate-800 border border-slate-200/70 transition" title="Editar"><i class="fa-solid fa-pen text-xs"></i></button>
+                  <button onclick="deleteAluno('${a.id}')" class="w-8 h-8 rounded-lg inline-flex items-center justify-center bg-rose-50/60 text-rose-500 hover:bg-rose-600 hover:text-white border border-rose-200/60 transition" title="Excluir"><i class="fa-solid fa-trash text-xs"></i></button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join("");
+      };
+
+      const tabsBarHtml = `
+        <div class="flex items-center gap-2 overflow-x-auto pb-2 border-b border-slate-200/80">
+          ${availableTabs.map(tab => {
+            const isActive = tab.id === selectedTurmaTabId;
+            const badgeCount = query ? tab.matchCount : tab.count;
+            return `
+              <button type="button" onclick="selectTurmaTab('${tab.id}')" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition shrink-0 border ${
+                isActive
+                  ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
+                  : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200/80"
+              }">
+                <span>${escapeHtml(tab.label)}</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${
+                  isActive ? "bg-white/20 text-white" : "bg-white text-slate-600 border border-slate-200/80"
+                }">${badgeCount}</span>
+              </button>
+            `;
+          }).join("")}
+        </div>
+      `;
+
+      if (selectedTurmaTabId === "__sem_turma__") {
+        const semTurmaFiltered = query
+          ? semTurma.filter(a => (a.nome || "").toLowerCase().includes(query) || (a.telefone || "").toLowerCase().includes(query))
+          : semTurma;
+
+        grid.innerHTML = `
+          ${tabsBarHtml}
+          <div class="rounded-2xl border border-amber-200/90 bg-white overflow-hidden shadow-2xs">
+            <div class="px-5 py-3.5 bg-amber-50/60 border-b border-amber-200/70 flex items-center justify-between">
+              <h4 class="font-extrabold text-amber-900 text-sm"><i class="fa-solid fa-circle-exclamation mr-1.5 text-amber-600"></i>Alunos sem Turma Vinculada (${semTurmaFiltered.length})</h4>
             </div>
-            <div class="pt-3 border-t border-slate-200/70 flex items-center justify-between text-xs font-semibold">
-              <span class="text-slate-600">${countAlunos} alunos • ${countAulas} aulas</span>
-              <span class="font-mono text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60">${formatBRL(t.mensalidade)}</span>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase tracking-wider bg-slate-50/40">
+                    <th class="py-2.5 px-4">Aluno</th>
+                    <th class="py-2.5 px-4">Mensalidade</th>
+                    <th class="py-2.5 px-4 text-center">Frequência (P+J)</th>
+                    <th class="py-2.5 px-4">Situação</th>
+                    <th class="py-2.5 px-4">Status</th>
+                    <th class="py-2.5 px-4 text-center">Ações</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-sm">
+                  ${renderAlunoRows(semTurmaFiltered)}
+                </tbody>
+              </table>
             </div>
           </div>
         `;
-      }).join("");
+        return;
+      }
+
+      const activeTurma = sortedTurmas.find(t => t.id === selectedTurmaTabId) || sortedTurmas[0];
+      const activeCrit = getTurmaApprovalCriteria(activeTurma.id);
+      const allAlunosTurma = state.alunos
+        .filter(a => a.turmaId === activeTurma.id)
+        .sort((a, b) => (a.nome || "").localeCompare(b.nome || ""));
+      const activeCount = allAlunosTurma.filter(a => a.status !== "inativo").length;
+      const countAulas = state.aulasSemestre.filter(a => a.turmaId === activeTurma.id).length;
+
+      const filteredAlunos = query
+        ? allAlunosTurma.filter(a => (a.nome || "").toLowerCase().includes(query) || (a.telefone || "").toLowerCase().includes(query))
+        : allAlunosTurma;
+
+      grid.innerHTML = `
+        ${tabsBarHtml}
+        <div class="rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-2xs">
+          <!-- Cabeçalho da Turma Selecionada -->
+          <div class="px-5 py-4 bg-gradient-to-r from-slate-50 via-slate-50/80 to-white border-b border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="space-y-1 min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <h4 class="font-extrabold text-slate-900 text-base">${escapeHtml(activeTurma.nome)}</h4>
+                <span class="font-mono text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200/70">${formatBRL(activeTurma.mensalidade)}</span>
+                <span class="text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full">${activeCount} ${activeCount === 1 ? "aluno ativo" : "alunos ativos"} • ${countAulas} aulas</span>
+                <button type="button" onclick="openApprovalModal('${activeTurma.id}')" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 text-xs font-bold transition" title="Configurar critério de aprovação desta turma">
+                  <i class="fa-solid fa-award text-[10px]"></i>
+                  <span>Aprovação: ${activeCrit.minApproval}% freq.${activeCrit.useGradeApproval ? ` • Média ${activeCrit.minGrade.toFixed(1)}` : ""}</span>
+                </button>
+              </div>
+              <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+                <span><i class="fa-regular fa-clock mr-1 text-emerald-600"></i>${escapeHtml(activeTurma.horario || "Horário não definido")}</span>
+                <span><i class="fa-solid fa-chalkboard-user mr-1 text-slate-400"></i>${escapeHtml(activeTurma.professor || "Instrutor não informado")}</span>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+              <button onclick="openAlunoModal(null, '${activeTurma.id}')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition active:scale-[0.98]">
+                <i class="fa-solid fa-user-plus"></i>
+                <span>+ Aluno na Turma</span>
+              </button>
+              <button type="button" onclick="openImportAlunosModal('${activeTurma.id}')" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold transition active:scale-[0.98]" title="Importar lista de alunos via planilha">
+                <i class="fa-solid fa-file-import"></i>
+                <span class="hidden md:inline">Importar</span>
+              </button>
+              <button onclick="openTurmaModal('${activeTurma.id}')" class="w-8 h-8 rounded-xl border border-slate-200 bg-white text-slate-500 hover:text-emerald-600 hover:border-emerald-300 flex items-center justify-center transition" title="Editar Turma">
+                <i class="fa-solid fa-pen text-xs"></i>
+              </button>
+              <button onclick="deleteTurma('${activeTurma.id}')" class="w-8 h-8 rounded-xl border border-slate-200 bg-white text-slate-500 hover:text-rose-600 hover:border-rose-300 flex items-center justify-center transition" title="Excluir Turma">
+                <i class="fa-solid fa-trash text-xs"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Lista de Alunos da Turma -->
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase tracking-wider bg-slate-50/40">
+                  <th class="py-2.5 px-4">Aluno</th>
+                  <th class="py-2.5 px-4">Mensalidade</th>
+                  <th class="py-2.5 px-4 text-center">Frequência (P+J)</th>
+                  <th class="py-2.5 px-4">Situação</th>
+                  <th class="py-2.5 px-4">Status</th>
+                  <th class="py-2.5 px-4 text-center">Ações</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 text-sm">
+                ${renderAlunoRows(filteredAlunos)}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
     }
 
     window.autoFillAlunoMensalidade = () => {
+      const tipo = document.getElementById("aluno-tipo")?.value || "regular";
+      if (tipo === "avulso") return;
       const turmaId = document.getElementById("aluno-turma").value;
       const t = state.turmas.find(x => x.id === turmaId);
       if (t) document.getElementById("aluno-mensalidade").value = Number(t.mensalidade || 0).toFixed(2);
     };
 
-    window.openAlunoModal = (alunoId = null) => {
+    function populateAlunoAulasAvulsasMenu(preferredDate = "") {
+      const turmaId = document.getElementById("aluno-turma")?.value;
+      const sel = document.getElementById("aluno-aula-avulsa-select");
+      const customBox = document.getElementById("aluno-data-avulsa-custom-box");
+      const dateInput = document.getElementById("aluno-data-avulsa");
+      if (!sel || !dateInput) return;
+
+      const chamadasDates = new Set(state.chamadas.filter(c => c.turmaId === turmaId).map(c => c.data));
+      const allAulasTurma = state.aulasSemestre
+        .filter(a => a.turmaId === turmaId)
+        .sort((a, b) => (a.data || "").localeCompare(b.data || ""));
+
+      const aulasPlanejadas = allAulasTurma.filter(a => !chamadasDates.has(a.data) || a.data === preferredDate);
+      const listaExibida = aulasPlanejadas.length > 0 ? aulasPlanejadas : allAulasTurma;
+
+      const options = listaExibida.map((au) => {
+        const idxGlobal = allAulasTurma.findIndex(x => x.id === au.id) + 1;
+        const statusTag = chamadasDates.has(au.data) ? " [Realizada]" : " [Planejada]";
+        const label = `Aula #${String(idxGlobal).padStart(2, "0")} • ${formatDateBR(au.data)} (${getWeekdayName(au.data)})${au.horario ? " • " + au.horario : ""} — ${au.tema || "Aula Regular"}${statusTag}`;
+        return `<option value="${au.data}">${escapeHtml(label)}</option>`;
+      });
+      options.push(`<option value="__custom__">Outra data (informar manualmente)...</option>`);
+      sel.innerHTML = options.join("");
+
+      const targetDate = preferredDate || dateInput.value || getTodayISO();
+      if (listaExibida.some(a => a.data === targetDate)) {
+        sel.value = targetDate;
+        dateInput.value = targetDate;
+        customBox?.classList.add("hidden");
+      } else if (listaExibida.length > 0 && !preferredDate) {
+        sel.value = listaExibida[0].data;
+        dateInput.value = listaExibida[0].data;
+        customBox?.classList.add("hidden");
+      } else {
+        sel.value = "__custom__";
+        dateInput.value = targetDate;
+        customBox?.classList.remove("hidden");
+      }
+    }
+
+    window.onSelectAlunoAulaAvulsa = () => {
+      const sel = document.getElementById("aluno-aula-avulsa-select");
+      const customBox = document.getElementById("aluno-data-avulsa-custom-box");
+      const dateInput = document.getElementById("aluno-data-avulsa");
+      if (!sel || !dateInput) return;
+
+      if (sel.value === "__custom__") {
+        customBox?.classList.remove("hidden");
+        if (!dateInput.value) dateInput.value = getTodayISO();
+      } else {
+        customBox?.classList.add("hidden");
+        dateInput.value = sel.value;
+      }
+    };
+
+    window.onAlunoTurmaChange = () => {
+      autoFillAlunoMensalidade();
+      const tipo = document.getElementById("aluno-tipo")?.value || "regular";
+      if (tipo === "avulso") {
+        populateAlunoAulasAvulsasMenu();
+      }
+    };
+
+    window.toggleAlunoTipoFields = (preferredDate = "") => {
+      const tipo = document.getElementById("aluno-tipo")?.value || "regular";
+      const isAvulso = tipo === "avulso";
+      const dataWrapper = document.getElementById("aluno-data-avulsa-wrapper");
+      const dataInput = document.getElementById("aluno-data-avulsa");
+      const labelValor = document.getElementById("aluno-mensalidade-label");
+
+      if (dataWrapper) dataWrapper.classList.toggle("hidden", !isAvulso);
+      if (dataInput) {
+        dataInput.required = isAvulso;
+      }
+      if (labelValor) labelValor.textContent = isAvulso ? "Valor Aula Avulsa (R$)" : "Mensalidade (R$)";
+      if (isAvulso) {
+        populateAlunoAulasAvulsasMenu(preferredDate);
+      } else {
+        autoFillAlunoMensalidade();
+      }
+    };
+
+    window.openAlunoAvulsoChamadaModal = () => {
+      const turmaId = document.getElementById("chamada-turma")?.value;
+      const dataIso = document.getElementById("chamada-data")?.value || getTodayISO();
+      if (!turmaId) {
+        showToast("Selecione uma turma primeiro.", "info");
+        return;
+      }
+      openAlunoModal(null, turmaId, { tipo: "avulso", dataAvulsa: dataIso });
+    };
+
+    window.openAlunoModal = (alunoId = null, defaultTurmaId = null, preset = null) => {
       if (!state.turmas.length) {
         showToast("Cadastre uma turma antes de matricular alunos.", "info");
         return;
       }
       const a = alunoId ? state.alunos.find(x => x.id === alunoId) : null;
-      document.getElementById("modal-aluno-title").textContent = a ? "Editar Aluno" : "Cadastrar Aluno";
+      const initialTipo = a ? (a.tipo || "regular") : (preset?.tipo || "regular");
+      const initialDate = a ? (a.dataAvulsa || "") : (preset?.dataAvulsa || "");
+
+      document.getElementById("modal-aluno-title").textContent = a
+        ? "Editar Aluno"
+        : (initialTipo === "avulso" ? "Cadastrar Aluno — Aula Avulsa" : "Cadastrar Aluno");
       document.getElementById("aluno-id").value = a ? a.id : "";
       document.getElementById("aluno-nome").value = a ? a.nome : "";
-      document.getElementById("aluno-turma").value = a ? a.turmaId : state.turmas[0].id;
+      document.getElementById("aluno-turma").value = a ? a.turmaId : (defaultTurmaId || state.turmas[0].id);
+      document.getElementById("aluno-tipo").value = initialTipo;
+      document.getElementById("aluno-data-avulsa").value = initialDate || getTodayISO();
       document.getElementById("aluno-telefone").value = a ? (a.telefone || "") : "";
       document.getElementById("aluno-responsavel").value = a ? (a.responsavel || "") : "";
       document.getElementById("aluno-status").value = a ? (a.status || "ativo") : "ativo";
-      if (a) document.getElementById("aluno-mensalidade").value = Number(a.mensalidade || 0).toFixed(2);
-      else autoFillAlunoMensalidade();
+      toggleAlunoTipoFields(initialDate);
+      if (a) {
+        document.getElementById("aluno-mensalidade").value = Number(a.mensalidade || 0).toFixed(2);
+      } else if (initialTipo === "avulso") {
+        document.getElementById("aluno-mensalidade").value = "0.00";
+      } else {
+        autoFillAlunoMensalidade();
+      }
       openModal("modal-aluno");
     };
 
     window.handleSaveAluno = async (e) => {
       e.preventDefault();
       const id = document.getElementById("aluno-id").value;
+      const tipo = document.getElementById("aluno-tipo").value || "regular";
+      const dataAvulsa = tipo === "avulso" ? (document.getElementById("aluno-data-avulsa").value || getTodayISO()) : "";
+      const valor = Number(document.getElementById("aluno-mensalidade").value || 0);
+      const nome = document.getElementById("aluno-nome").value.trim();
+      const turmaId = document.getElementById("aluno-turma").value;
+
       const payload = {
-        nome: document.getElementById("aluno-nome").value.trim(),
-        turmaId: document.getElementById("aluno-turma").value,
+        nome,
+        turmaId,
+        tipo,
+        dataAvulsa,
         telefone: document.getElementById("aluno-telefone").value.trim(),
-        mensalidade: Number(document.getElementById("aluno-mensalidade").value || 0),
+        mensalidade: valor,
         responsavel: document.getElementById("aluno-responsavel").value.trim(),
         status: document.getElementById("aluno-status").value
       };
       try {
-        if (id) await updateDoc(doc(db, "gestao_itf_alunos", id), payload);
-        else await addDoc(collection(db, "gestao_itf_alunos"), payload);
+        if (id) {
+          await updateDoc(doc(db, "gestao_itf_alunos", id), payload);
+        } else {
+          const ref = await addDoc(collection(db, "gestao_itf_alunos"), payload);
+          if (tipo === "avulso") {
+            const docIdChamada = `${turmaId}_${dataAvulsa}`;
+            const existingChamada = state.chamadas.find(c => c.id === docIdChamada);
+            const updatedRegistros = { ...(existingChamada?.registros || {}), [ref.id]: "P" };
+            await setDoc(doc(db, "gestao_itf_chamadas", docIdChamada), {
+              turmaId,
+              data: dataAvulsa,
+              registros: updatedRegistros
+            });
+            if (valor > 0) {
+              await addDoc(collection(db, "gestao_itf_entradas"), {
+                descricao: `Aula Avulsa — ${nome}`,
+                valor,
+                data: dataAvulsa,
+                categoria: "Matrícula / Taxa Avulsa",
+                forma: "PIX"
+              });
+            }
+          }
+        }
         closeModal("modal-aluno");
-        showToast(id ? "Dados do aluno atualizados!" : "Aluno matriculado com sucesso!");
+        showToast(
+          id
+            ? "Dados do aluno atualizados!"
+            : (tipo === "avulso" ? "Aluno avulso registrado na aula!" : "Aluno matriculado com sucesso!")
+        );
       } catch (err) {
         handleFirestoreError(err, "salvar aluno");
       }
@@ -3361,76 +4005,202 @@
     };
 
     window.renderAlunosTable = () => {
-      const tbody = document.getElementById("alunos-tbody");
-      if (!tbody) return;
-      const turmaFilter = document.getElementById("alunos-filter-turma").value;
-      const query = (document.getElementById("alunos-search").value || "").toLowerCase().trim();
+      renderTurmasGrid();
+    };
 
-      let list = [...state.alunos].sort((a, b) => (a.nome || "").localeCompare(b.nome || ""));
-      if (turmaFilter && turmaFilter !== "all") list = list.filter(a => a.turmaId === turmaFilter);
-      if (query) list = list.filter(a => (a.nome || "").toLowerCase().includes(query) || (a.telefone || "").toLowerCase().includes(query));
+    // ==================== IMPORTAÇÃO DE PLANILHA DE ALUNOS ====================
+    let importedAlunosPreviewList = [];
 
-      if (!list.length) {
-        tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-400">Nenhum aluno encontrado.</td></tr>`;
+    window.downloadModeloPlanilhaAlunos = () => {
+      const csvLines = [
+        "Nome Completo;Telefone",
+        "Maria Clara Silva;(85) 99999-0001",
+        "João Pedro Oliveira;(85) 99999-0002"
+      ];
+      const csvContent = "\uFEFF" + csvLines.join("\r\n");
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "Modelo_Lista_Alunos_ITF.csv";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast("Planilha modelo baixada! Preencha Nome Completo e Telefone.");
+    };
+
+    window.openImportAlunosModal = (defaultTurmaId = null) => {
+      if (!state.turmas.length) {
+        showToast("Cadastre uma turma antes de importar alunos.", "info");
+        return;
+      }
+      importedAlunosPreviewList = [];
+      const turmaSel = document.getElementById("import-alunos-turma");
+      const targetId = defaultTurmaId || (selectedTurmaTabId && selectedTurmaTabId !== "__sem_turma__" ? selectedTurmaTabId : state.turmas[0].id);
+      if (turmaSel && [...turmaSel.options].some(o => o.value === targetId)) {
+        turmaSel.value = targetId;
+      }
+      const fileInp = document.getElementById("import-alunos-file");
+      if (fileInp) fileInp.value = "";
+      document.getElementById("import-alunos-file-label").textContent = "Clique para escolher a planilha de alunos";
+      document.getElementById("import-alunos-preview-wrapper").classList.add("hidden");
+      document.getElementById("btn-confirm-import-alunos").disabled = true;
+      openModal("modal-import-alunos");
+    };
+
+    function parseImportedAlunosRows(rows) {
+      if (!Array.isArray(rows) || !rows.length) return [];
+      const normalize = (s) => String(s || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .trim();
+
+      let startIdx = 0;
+      let nomeCol = 0;
+      let telCol = 1;
+
+      const firstRow = rows[0].map(c => normalize(c));
+      const foundNomeIdx = firstRow.findIndex(c => c.includes("nome") || c.includes("aluno"));
+      const foundTelIdx = firstRow.findIndex(c => c.includes("tel") || c.includes("whats") || c.includes("cel") || c.includes("fone"));
+
+      if (foundNomeIdx !== -1 || foundTelIdx !== -1) {
+        startIdx = 1;
+        if (foundNomeIdx !== -1) nomeCol = foundNomeIdx;
+        if (foundTelIdx !== -1) telCol = foundTelIdx;
+      }
+
+      const parsed = [];
+      for (let i = startIdx; i < rows.length; i++) {
+        const row = rows[i] || [];
+        const nome = String(row[nomeCol] ?? "").trim();
+        const telefone = String(row[telCol] ?? "").trim();
+        if (!nome) continue;
+        parsed.push({ nome, telefone });
+      }
+      return parsed;
+    }
+
+    window.handleImportAlunosFileChange = (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      document.getElementById("import-alunos-file-label").textContent = file.name;
+
+      const renderPreview = (list) => {
+        importedAlunosPreviewList = list;
+        const wrap = document.getElementById("import-alunos-preview-wrapper");
+        const tbody = document.getElementById("import-alunos-preview-tbody");
+        const badge = document.getElementById("import-alunos-count-badge");
+        const btn = document.getElementById("btn-confirm-import-alunos");
+
+        if (!list.length) {
+          wrap.classList.add("hidden");
+          btn.disabled = true;
+          showToast("Nenhum aluno válido encontrado na planilha. Verifique as colunas Nome Completo e Telefone.", "error");
+          return;
+        }
+
+        badge.textContent = `${list.length} ${list.length === 1 ? "aluno" : "alunos"}`;
+        tbody.innerHTML = list.map((item, idx) => `
+          <tr>
+            <td class="py-2 px-3 text-center font-mono text-slate-400">${idx + 1}</td>
+            <td class="py-2 px-3 font-bold text-slate-800">${escapeHtml(item.nome)}</td>
+            <td class="py-2 px-3 font-mono text-slate-600">${escapeHtml(item.telefone || "-")}</td>
+          </tr>
+        `).join("");
+        wrap.classList.remove("hidden");
+        btn.disabled = false;
+      };
+
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const buffer = ev.target.result;
+          const bytes = new Uint8Array(buffer);
+          const isCsv = /\.csv$/i.test(file.name) || file.type === "text/csv";
+
+          if (isCsv) {
+            let text = "";
+            try {
+              text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+            } catch (_) {
+              text = new TextDecoder("windows-1252").decode(bytes);
+            }
+            text = text.replace(/^\uFEFF/, "");
+
+            if (window.XLSX) {
+              const wb = window.XLSX.read(text, { type: "string" });
+              const firstSheet = wb.Sheets[wb.SheetNames[0]];
+              const rows = window.XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: "" });
+              renderPreview(parseImportedAlunosRows(rows));
+            } else {
+              const sep = text.includes(";") ? ";" : ",";
+              const rows = text.split(/\r?\n/).map(line => line.split(sep).map(c => c.replace(/^"|"$/g, "").trim()));
+              renderPreview(parseImportedAlunosRows(rows));
+            }
+          } else if (window.XLSX) {
+            const wb = window.XLSX.read(bytes, { type: "array", codepage: 65001 });
+            const firstSheet = wb.Sheets[wb.SheetNames[0]];
+            const rows = window.XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: "" });
+            renderPreview(parseImportedAlunosRows(rows));
+          } else {
+            showToast("Formato não suportado sem leitor Excel. Salve como .csv.", "error");
+          }
+        } catch (err) {
+          console.error(err);
+          showToast("Não foi possível ler a planilha. Utilize o modelo padrão (.csv ou .xlsx).", "error");
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    };
+
+    window.handleConfirmImportAlunos = async () => {
+      const turmaId = document.getElementById("import-alunos-turma")?.value;
+      const turma = state.turmas.find(t => t.id === turmaId);
+      if (!turma) {
+        showToast("Selecione uma turma válida.", "error");
+        return;
+      }
+      if (!importedAlunosPreviewList.length) {
+        showToast("Nenhum aluno carregado para importar.", "error");
         return;
       }
 
-      tbody.innerHTML = list.map(a => {
-        const turma = state.turmas.find(t => t.id === a.turmaId);
-        const st = getAlunoAttendanceStats(a.id, a.turmaId);
-        const gStats = getAlunoGradeStats(a.id, a.turmaId);
-        const waUrl = buildWhatsAppUrl(a.telefone);
+      const btn = document.getElementById("btn-confirm-import-alunos");
+      btn.disabled = true;
 
-        const aulasTurma = state.aulasSemestre.filter(au => au.turmaId === a.turmaId);
-        const chamadasDates = new Set(state.chamadas.filter(c => c.turmaId === a.turmaId).map(c => c.data));
-        const totalPlanejadas = aulasTurma.length;
-        const todasAulasOcorreram = totalPlanejadas > 0
-          ? aulasTurma.every(au => chamadasDates.has(au.data))
-          : false;
-
-        const reprovadoFalta = st.total > 0 && !st.approved;
-        const reprovadoNota = Boolean(state.config.useGradeApproval) && gStats.avg !== null && !gStats.passed;
-
-        let situacaoLabel = "Em curso";
-        let situacaoClass = "bg-sky-50 text-sky-700 border border-sky-200";
-
-        if (reprovadoFalta) {
-          situacaoLabel = "Reprovado (Falta)";
-          situacaoClass = "bg-rose-50 text-rose-700 border border-rose-200";
-        } else if (reprovadoNota) {
-          situacaoLabel = "Reprovado (Nota)";
-          situacaoClass = "bg-rose-50 text-rose-700 border border-rose-200";
-        } else if (todasAulasOcorreram) {
-          situacaoLabel = "Aprovado";
-          situacaoClass = "bg-emerald-50 text-emerald-700 border border-emerald-200";
+      try {
+        const mensalidadePadrao = Number(turma.mensalidade || 0);
+        const chunkSize = 400;
+        for (let i = 0; i < importedAlunosPreviewList.length; i += chunkSize) {
+          const batch = writeBatch(db);
+          const slice = importedAlunosPreviewList.slice(i, i + chunkSize);
+          slice.forEach(item => {
+            const ref = doc(collection(db, "gestao_itf_alunos"));
+            batch.set(ref, {
+              nome: item.nome,
+              turmaId: turma.id,
+              tipo: "regular",
+              dataAvulsa: "",
+              telefone: item.telefone || "",
+              mensalidade: mensalidadePadrao,
+              responsavel: "",
+              status: "ativo"
+            });
+          });
+          await batch.commit();
         }
 
-        return `
-          <tr class="hover:bg-slate-50/80 transition">
-            <td class="py-3.5 px-4 font-bold text-slate-900">${escapeHtml(a.nome)}</td>
-            <td class="py-3.5 px-4 text-xs font-semibold text-slate-700">${escapeHtml(turma?.nome || "Sem turma")}</td>
-            <td class="py-3.5 px-4 font-mono font-semibold text-slate-700 whitespace-nowrap">${formatBRL(a.mensalidade)}</td>
-            <td class="py-3.5 px-4 text-center font-mono font-extrabold ${st.approved ? "text-emerald-700" : "text-rose-600"} whitespace-nowrap">${st.percent}%</td>
-            <td class="py-3.5 px-4 whitespace-nowrap">
-              <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${situacaoClass}">
-                ${situacaoLabel}
-              </span>
-            </td>
-            <td class="py-3.5 px-4 whitespace-nowrap">
-              <span class="px-2.5 py-0.5 rounded-md text-[11px] font-semibold ${a.status === "inativo" ? "bg-slate-100 text-slate-500" : "bg-emerald-50/80 text-emerald-700"}">
-                ${a.status === "inativo" ? "Inativo" : "Ativo"}
-              </span>
-            </td>
-            <td class="py-3.5 px-4 text-center whitespace-nowrap">
-              <div class="inline-flex items-center justify-center gap-1.5">
-                ${waUrl ? `<a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="w-8 h-8 rounded-lg inline-flex items-center justify-center bg-emerald-50 text-emerald-600 hover:bg-emerald-600 hover:text-white border border-emerald-200/70 transition" title="Abrir WhatsApp"><i class="fa-brands fa-whatsapp text-sm"></i></a>` : ""}
-                <button onclick="openAlunoModal('${a.id}')" class="w-8 h-8 rounded-lg inline-flex items-center justify-center bg-slate-50 text-slate-500 hover:bg-slate-200/70 hover:text-slate-800 border border-slate-200/70 transition" title="Editar"><i class="fa-solid fa-pen text-xs"></i></button>
-                <button onclick="deleteAluno('${a.id}')" class="w-8 h-8 rounded-lg inline-flex items-center justify-center bg-rose-50/60 text-rose-500 hover:bg-rose-600 hover:text-white border border-rose-200/60 transition" title="Excluir"><i class="fa-solid fa-trash text-xs"></i></button>
-              </div>
-            </td>
-          </tr>
-        `;
-      }).join("");
+        const totalImported = importedAlunosPreviewList.length;
+        importedAlunosPreviewList = [];
+        selectedTurmaTabId = turma.id;
+        closeModal("modal-import-alunos");
+        showToast(`${totalImported} ${totalImported === 1 ? "aluno importado" : "alunos importados"} para ${turma.nome}!`);
+      } catch (err) {
+        btn.disabled = false;
+        handleFirestoreError(err, "importar planilha de alunos");
+      }
     };
 
     // ==================== AULAS DO SEMESTRE ====================
@@ -3514,9 +4284,12 @@
       document.getElementById("modal-single-aula-title").textContent = au ? "Editar Aula" : "Cadastrar Aula Avulsa";
       document.getElementById("single-aula-id").value = au ? au.id : "";
       const filterTurma = document.getElementById("aulas-filter-turma")?.value;
-      document.getElementById("single-aula-turma").value = au ? au.turmaId : (filterTurma || state.turmas[0].id);
+      const targetTurmaId = au ? au.turmaId : (filterTurma || state.turmas[0].id);
+      const turmaObj = state.turmas.find(t => t.id === targetTurmaId);
+      document.getElementById("single-aula-turma").value = targetTurmaId;
       document.getElementById("single-aula-data").value = au ? au.data : getTodayISO();
-      document.getElementById("single-aula-horario").value = au ? (au.horario || "") : "";
+      document.getElementById("single-aula-horario").value = au ? (au.horario || "") : (turmaObj?.horario || "");
+      document.getElementById("single-aula-professor").value = au ? (au.professor || turmaObj?.professor || "") : (turmaObj?.professor || "");
       document.getElementById("single-aula-tema").value = au ? (au.tema || "") : "";
       openModal("modal-single-aula");
     };
@@ -3528,6 +4301,7 @@
         turmaId: document.getElementById("single-aula-turma").value,
         data: document.getElementById("single-aula-data").value,
         horario: document.getElementById("single-aula-horario").value.trim(),
+        professor: document.getElementById("single-aula-professor").value.trim(),
         tema: document.getElementById("single-aula-tema").value.trim()
       };
       try {
@@ -3590,6 +4364,7 @@
       const aulasTurma = state.aulasSemestre
         .filter(a => a.turmaId === turmaId)
         .sort((a, b) => (a.data || "").localeCompare(b.data || ""));
+      const turmaObj = state.turmas.find(t => t.id === turmaId);
 
       const chamadasDates = new Set(state.chamadas.filter(c => c.turmaId === turmaId).map(c => c.data));
       const total = aulasTurma.length;
@@ -3610,7 +4385,9 @@
         return;
       }
 
-      tbody.innerHTML = list.map(a => `
+      tbody.innerHTML = list.map(a => {
+        const profNome = (a.professor || turmaObj?.professor || "").trim();
+        return `
         <tr class="hover:bg-slate-50/80 transition">
           <td class="py-3 px-4 text-center font-mono font-bold text-slate-500">${String(a.num).padStart(2, "0")}</td>
           <td class="py-3 px-4 whitespace-nowrap">
@@ -3618,7 +4395,10 @@
             <span class="block text-[11px] text-slate-400">${getWeekdayName(a.data)}</span>
           </td>
           <td class="py-3 px-4 text-xs font-medium text-slate-600">${escapeHtml(a.horario || "-")}</td>
-          <td class="py-3 px-4 font-semibold text-slate-800">${escapeHtml(a.tema || "Aula Regular")}</td>
+          <td class="py-3 px-4">
+            <span class="font-semibold text-slate-800 block">${escapeHtml(a.tema || "Aula Regular")}</span>
+            ${profNome ? `<span class="block text-xs text-slate-500 mt-0.5"><i class="fa-solid fa-chalkboard-user mr-1 text-emerald-600"></i>${escapeHtml(profNome)}</span>` : ""}
+          </td>
           <td class="py-3 px-4 whitespace-nowrap">
             <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${a.realizada ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-amber-50 text-amber-800 border border-amber-200"}">
               ${a.realizada ? "Realizada" : "Planejada"}
@@ -3632,7 +4412,8 @@
             <button onclick="deleteSingleAula('${a.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Excluir"><i class="fa-solid fa-trash text-xs"></i></button>
           </td>
         </tr>
-      `).join("");
+      `;
+      }).join("");
     };
 
     // ==================== CHAMADA & PRESENÇA ====================
@@ -3687,7 +4468,13 @@
       }
 
       const alunos = state.alunos
-        .filter(a => a.turmaId === turmaId && a.status !== "inativo")
+        .filter(a => {
+          if (a.turmaId !== turmaId || a.status === "inativo") return false;
+          if (a.tipo === "avulso") {
+            return a.dataAvulsa === dataIso || Boolean(existingChamada?.registros?.[a.id]);
+          }
+          return true;
+        })
         .sort((a, b) => (a.nome || "").localeCompare(b.nome || ""));
 
       if (!alunos.length) {
@@ -3706,17 +4493,21 @@
             ? (code === "P" ? "bg-emerald-600 text-white shadow-2xs" : code === "J" ? "bg-amber-500 text-white shadow-2xs" : "bg-rose-600 text-white shadow-2xs")
             : "text-slate-600 hover:bg-white"
         );
-
         return `
-          <tr class="hover:bg-slate-50/70">
-            <td class="py-3.5 px-5 font-bold text-slate-900">${escapeHtml(al.nome)}</td>
-            <td class="py-3.5 px-4 text-center font-mono font-extrabold ${att.approved ? "text-emerald-700" : "text-rose-600"}">${att.percent}%</td>
-            <td class="py-3.5 px-4 text-center">
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="py-3 px-5">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-bold text-slate-900">${escapeHtml(al.nome)}</span>
+                ${al.tipo === "avulso" ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200">Aula Avulsa</span>` : ""}
+              </div>
+            </td>
+            <td class="py-3 px-4 text-center font-mono font-extrabold ${att.approved ? "text-emerald-700" : "text-rose-600"}">${att.percent}%</td>
+            <td class="py-3 px-4 text-center">
               <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${att.approved ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-rose-50 text-rose-700 border border-rose-200"}">
                 ${att.approved ? "Regular" : "Abaixo"}
               </span>
             </td>
-            <td class="py-3.5 px-5 text-right">
+            <td class="py-3 px-5 text-right">
               <div data-chamada-group="${al.id}" class="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200/80">
                 <button type="button" data-st="P" onclick="setAlunoChamadaStatus('${al.id}', 'P')" class="${btnClass("P")}">P</button>
                 <button type="button" data-st="J" onclick="setAlunoChamadaStatus('${al.id}', 'J')" class="${btnClass("J")}">J</button>
@@ -3932,7 +4723,7 @@
         const reg = selected.entregas?.[al.id] || { entregue: false, nota: "" };
         const gStats = getAlunoGradeStats(al.id, turmaId);
         const avgDisplay = gStats.avg !== null ? gStats.avg.toFixed(1) : "—";
-        const statusBadge = !state.config.useGradeApproval
+        const statusBadge = !gStats.crit.useGradeApproval
           ? `<span class="font-mono font-bold text-slate-700">${avgDisplay}</span>`
           : gStats.avg === null
             ? `<span class="text-xs text-slate-400">Sem notas</span>`
@@ -3997,7 +4788,19 @@
       document.getElementById("pag-mes-key").value = mesKey;
       document.getElementById("pag-status").value = existing?.status || "pago";
       document.getElementById("pag-valor").value = Number(existing?.valor ?? aluno.mensalidade ?? 0).toFixed(2);
-      document.getElementById("pag-data").value = existing?.dataPagamento || getTodayISO();
+
+      const savedPagDate = existing?.dataPagamento || `${ano}-${mesNum}`;
+      const [pagY, pagM] = savedPagDate.split("-");
+      const pagDataMesEl = document.getElementById("pag-data-mes");
+      const pagDataAnoEl = document.getElementById("pag-data-ano");
+      if (pagDataMesEl) pagDataMesEl.value = pagM || mesNum;
+      if (pagDataAnoEl) {
+        if (![...pagDataAnoEl.options].some(o => o.value === pagY) && pagY) {
+          pagDataAnoEl.add(new Option(pagY, pagY));
+        }
+        pagDataAnoEl.value = pagY || String(ano);
+      }
+
       document.getElementById("pag-forma").value = existing?.forma || "PIX";
       document.getElementById("pag-obs").value = existing?.obs || "";
       openModal("modal-pagamento");
@@ -4009,6 +4812,8 @@
       const mesKey = document.getElementById("pag-mes-key").value;
       const aluno = state.alunos.find(a => a.id === alunoId);
       const docId = `${alunoId}_${mesKey}`;
+      const pagMes = document.getElementById("pag-data-mes")?.value || mesKey.split("-")[1];
+      const pagAno = document.getElementById("pag-data-ano")?.value || mesKey.split("-")[0];
 
       const payload = {
         alunoId,
@@ -4017,7 +4822,7 @@
         mesKey,
         status: document.getElementById("pag-status").value,
         valor: Number(document.getElementById("pag-valor").value || 0),
-        dataPagamento: document.getElementById("pag-data").value,
+        dataPagamento: `${pagAno}-${pagMes}`,
         forma: document.getElementById("pag-forma").value,
         obs: document.getElementById("pag-obs").value.trim()
       };
@@ -4037,7 +4842,7 @@
       const turmaFilter = document.getElementById("pag-turma").value;
       const ano = document.getElementById("pag-ano").value;
 
-      let alunos = state.alunos.filter(a => a.status !== "inativo")
+      let alunos = state.alunos.filter(a => a.status !== "inativo" && a.tipo !== "avulso")
         .sort((a, b) => (a.nome || "").localeCompare(b.nome || ""));
       if (turmaFilter && turmaFilter !== "all") alunos = alunos.filter(a => a.turmaId === turmaFilter);
 
@@ -4055,7 +4860,9 @@
             ? `<span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-emerald-500 text-white font-bold text-xs shadow-2xs" title="Pago: ${formatBRL(rec?.valor)}"><i class="fa-solid fa-check"></i></span>`
             : st === "isento"
               ? `<span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-200 text-slate-600 font-bold text-xs" title="Isento">—</span>`
-              : `<span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-amber-100 text-amber-700 hover:bg-amber-200 font-bold text-xs" title="Pendente"><i class="fa-regular fa-clock"></i></span>`;
+              : st === "sem_cobranca"
+                ? `<span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-sky-100 text-sky-700 font-bold text-xs" title="Mês sem cobrança"><i class="fa-solid fa-ban text-[10px]"></i></span>`
+                : `<span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-amber-100 text-amber-700 hover:bg-amber-200 font-bold text-xs" title="Pendente"><i class="fa-regular fa-clock"></i></span>`;
           return `<td onclick="openPagamentoModal('${al.id}', '${m.num}', '${ano}')" class="py-2.5 px-1.5 text-center cursor-pointer hover:bg-slate-100/80 transition">${badge}</td>`;
         }).join("");
 
@@ -4372,7 +5179,7 @@
       const ano = document.getElementById("dash-filter-ano")?.value || String(new Date().getFullYear());
       const mesKey = `${ano}-${mes}`;
 
-      const alunosAtivos = state.alunos.filter(a => a.status !== "inativo" && (turmaFilter === "all" || a.turmaId === turmaFilter));
+      const alunosAtivos = state.alunos.filter(a => a.status !== "inativo" && a.tipo !== "avulso" && (turmaFilter === "all" || a.turmaId === turmaFilter));
       document.getElementById("kpi-alunos").textContent = alunosAtivos.length;
       document.getElementById("kpi-turmas-count").innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Em ${state.turmas.length} turmas cadastradas`;
 
@@ -4383,11 +5190,13 @@
       document.getElementById("kpi-aprovados-count").textContent = `${aprovadosCount} de ${alunosAtivos.length} aprovados (J = P)`;
 
       const aulasFiltered = state.aulasSemestre.filter(a => turmaFilter === "all" || a.turmaId === turmaFilter);
+      const validTurmaIds = new Set(state.turmas.map(t => t.id));
+      const aulasValidas = aulasFiltered.filter(a => validTurmaIds.has(a.turmaId));
       const chamadasSet = new Set(state.chamadas.map(c => `${c.turmaId}_${c.data}`));
-      const realizadasCount = aulasFiltered.filter(a => chamadasSet.has(`${a.turmaId}_${a.data}`)).length;
-      document.getElementById("kpi-aulas-semestre").textContent = `${realizadasCount}/${aulasFiltered.length}`;
+      const realizadasCount = aulasValidas.filter(a => chamadasSet.has(`${a.turmaId}_${a.data}`)).length;
+      document.getElementById("kpi-aulas-semestre").textContent = `${realizadasCount}/${aulasValidas.length}`;
 
-      const ativFiltered = state.atividades.filter(a => turmaFilter === "all" || a.turmaId === turmaFilter);
+      const ativFiltered = state.atividades.filter(a => validTurmaIds.has(a.turmaId) && (turmaFilter === "all" || a.turmaId === turmaFilter));
       let totalEntregasPossiveis = 0, totalEntregues = 0;
       ativFiltered.forEach(at => {
         const alTurma = state.alunos.filter(al => al.turmaId === at.turmaId && al.status !== "inativo");
@@ -4395,14 +5204,13 @@
         alTurma.forEach(al => { if (at.entregas?.[al.id]?.entregue) totalEntregues++; });
       });
       const pctAtiv = totalEntregasPossiveis > 0 ? Math.round((totalEntregues / totalEntregasPossiveis) * 100) : 0;
-      const totalEntradasGeral = Object.values(state.pagamentos).filter(p => p.status === "pago").reduce((a, b) => a + Number(b.valor || 0), 0)
-        + state.entradasAvulsas.reduce((a, b) => a + Number(b.valor || 0), 0);
-      const totalSaidasGeral = state.saidas.reduce((a, b) => a + Number(b.valor || 0), 0);
-      const saldoGeral = Number(state.config.initialBalance || 0) + totalEntradasGeral - totalSaidasGeral;
+      const ativDetailEl = document.getElementById("kpi-atividades-detail");
+      if (ativDetailEl) ativDetailEl.textContent = `Atividades: ${pctAtiv}% entregues`;
 
       const entradasMes = Object.values(state.pagamentos).filter(p => p.status === "pago" && p.mesKey === mesKey).reduce((a, b) => a + Number(b.valor || 0), 0)
         + state.entradasAvulsas.filter(e => (e.data || "").startsWith(mesKey)).reduce((a, b) => a + Number(b.valor || 0), 0);
       const saidasMes = state.saidas.filter(s => (s.data || "").startsWith(mesKey)).reduce((a, b) => a + Number(b.valor || 0), 0);
+      const saldoGeral = getCurrentTotalBalance();
 
       document.getElementById("kpi-saldo").textContent = formatBRL(saldoGeral);
       document.getElementById("kpi-saldo-mes").textContent = `Resultado do mês: ${formatBRL(entradasMes - saidasMes)}`;
@@ -4661,16 +5469,17 @@
       if (tipo === "day") {
         const dateIso = document.getElementById("pdf-chamada-data").value || getTodayISO();
         const docPdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-        const y = drawExecutivePdfHeader(
+        const turmaCrit = getTurmaApprovalCriteria(turmaId);
+        let y = drawExecutivePdfHeader(
           docPdf,
           logoData,
-          titulo,
-          `Lista de Presença — ${formatDateBR(dateIso)} (${getWeekdayName(dateIso)})`,
+          "RELATÓRIO CONSOLIDADO DE FREQUÊNCIA",
+          `Critério de Aprovação da Turma: ${turmaCrit.minApproval}% (Faltas Justificadas contam como presença)`,
           [
             { label: "Turma", value: turma.nome },
-            { label: "Data da Aula", value: formatDateBR(dateIso) },
-            { label: "Instrutor", value: turma.professor || "Não informado" },
-            { label: "Período", value: periodo }
+            { label: "Período", value: periodo },
+            { label: "Total Alunos", value: alunos.length },
+            { label: "Mínimo Aprovação", value: `${turmaCrit.minApproval}%` }
           ]
         );
 
@@ -5118,6 +5927,7 @@
               return fmtCompact(val);
             }
             if (rec && rec.status === "isento") return "Isento";
+            if (rec && rec.status === "sem_cobranca") return "S/ Cobr.";
             return "-";
           });
           return [al.nome, ...colsMes, formatBRL(totalAluno)];
