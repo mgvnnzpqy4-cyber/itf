@@ -1411,6 +1411,136 @@
     </div>
   </div>
 
+  <!-- Modal: Gerar Cronograma do Semestre -->
+  <div id="modal-bulk-aulas" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="modal-panel bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-200/80 space-y-4 overflow-hidden">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3.5">
+        <div class="flex items-center gap-2.5">
+          <span class="w-8 h-8 rounded-xl bg-amber-50 text-gold-600 flex items-center justify-center"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
+          <div>
+            <h3 class="text-lg font-extrabold text-slate-900">Gerar Cronograma do Semestre</h3>
+            <p class="text-xs text-slate-500">Crie automaticamente todas as datas de aula entre o início e fim do período.</p>
+          </div>
+        </div>
+        <button onclick="closeModal('modal-bulk-aulas')" class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form onsubmit="handleGenerateBulkAulas(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1.5">Turma *</label>
+          <select id="bulk-aula-turma" required class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold outline-none focus:border-emerald-500"></select>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="min-w-0">
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">Data Inicial *</label>
+            <input type="date" id="bulk-aula-inicio" required class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono outline-none focus:border-emerald-500">
+          </div>
+          <div class="min-w-0">
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">Data Final *</label>
+            <input type="date" id="bulk-aula-fim" required class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono outline-none focus:border-emerald-500">
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1.5">Dias da Semana *</label>
+          <div class="grid grid-cols-4 sm:grid-cols-7 gap-1.5 text-xs font-bold">
+            <label class="flex flex-col items-center gap-1 p-2 rounded-xl border border-slate-200 bg-slate-50/80 cursor-pointer hover:bg-emerald-50/60">
+              <input type="checkbox" name="bulk-weekday" value="1" class="accent-emerald-600">
+              <span>Seg</span>
+            </label>
+            <label class="flex flex-col items-center gap-1 p-2 rounded-xl border border-slate-200 bg-slate-50/80 cursor-pointer hover:bg-emerald-50/60">
+              <input type="checkbox" name="bulk-weekday" value="2" class="accent-emerald-600">
+              <span>Ter</span>
+            </label>
+            <label class="flex flex-col items-center gap-1 p-2 rounded-xl border border-slate-200 bg-slate-50/80 cursor-pointer hover:bg-emerald-50/60">
+              <input type="checkbox" name="bulk-weekday" value="3" class="accent-emerald-600">
+              <span>Qua</span>
+            </label>
+            <label class="flex flex-col items-center gap-1 p-2 rounded-xl border border-slate-200 bg-slate-50/80 cursor-pointer hover:bg-emerald-50/60">
+              <input type="checkbox" name="bulk-weekday" value="4" class="accent-emerald-600">
+              <span>Qui</span>
+            </label>
+            <label class="flex flex-col items-center gap-1 p-2 rounded-xl border border-slate-200 bg-slate-50/80 cursor-pointer hover:bg-emerald-50/60">
+              <input type="checkbox" name="bulk-weekday" value="5" class="accent-emerald-600">
+              <span>Sex</span>
+            </label>
+            <label class="flex flex-col items-center gap-1 p-2 rounded-xl border border-slate-200 bg-slate-50/80 cursor-pointer hover:bg-emerald-50/60">
+              <input type="checkbox" name="bulk-weekday" value="6" class="accent-emerald-600">
+              <span>Sáb</span>
+            </label>
+            <label class="flex flex-col items-center gap-1 p-2 rounded-xl border border-slate-200 bg-slate-50/80 cursor-pointer hover:bg-emerald-50/60">
+              <input type="checkbox" name="bulk-weekday" value="0" class="accent-emerald-600">
+              <span>Dom</span>
+            </label>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">Horário das Aulas</label>
+            <input type="text" id="bulk-aula-horario" placeholder="Ex: 19:00 às 20:30" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">Prefixo do Tema</label>
+            <input type="text" id="bulk-aula-prefixo" value="Aula Regular" placeholder="Ex: Aula Regular" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500">
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+          <button type="button" onclick="closeModal('modal-bulk-aulas')" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold">Cancelar</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-obsidian-900 hover:bg-obsidian-950 text-white text-sm font-semibold shadow-sm">Gerar Aulas</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Lista / Relatório PDF da Chamada -->
+  <div id="modal-pdf-chamada" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="modal-panel bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200/80 space-y-4 overflow-hidden">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3.5">
+        <div class="flex items-center gap-2.5">
+          <span class="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center"><i class="fa-solid fa-file-pdf"></i></span>
+          <div>
+            <h3 class="text-lg font-extrabold text-slate-900">Exportar PDF da Chamada</h3>
+            <p class="text-xs text-slate-500">Gere lista de assinatura, folha de chamada ou relatório consolidado.</p>
+          </div>
+        </div>
+        <button onclick="closeModal('modal-pdf-chamada')" class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1.5">Modelo de Documento</label>
+          <select id="pdf-chamada-tipo" onchange="togglePdfChamadaFields()" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold text-slate-800 bg-slate-50/70 outline-none focus:bg-white focus:border-emerald-500">
+            <option value="day">Lista de Presença / Assinatura (Data Específica)</option>
+            <option value="blank">Folha de Chamada Impressa (Várias Aulas)</option>
+            <option value="consolidated">Relatório Consolidado de Frequência (%)</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div id="pdf-chamada-day-wrapper" class="min-w-0">
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">Data da Aula</label>
+            <input type="date" id="pdf-chamada-data" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono outline-none focus:border-emerald-500">
+          </div>
+          <div id="pdf-chamada-cols-wrapper" class="hidden min-w-0">
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">Qtd. Colunas de Aula</label>
+            <input type="number" id="pdf-chamada-cols" min="1" max="20" value="8" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono outline-none focus:border-emerald-500">
+          </div>
+          <div class="min-w-0">
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">Período / Semestre</label>
+            <input type="text" id="pdf-chamada-periodo" value="2026" placeholder="Ex: 2026.1" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500">
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1.5">Título do Cabeçalho</label>
+          <input type="text" id="pdf-chamada-titulo" value="LISTA DE CHAMADA E PRESENÇA" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500">
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+        <button type="button" onclick="closeModal('modal-pdf-chamada')" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold">Cancelar</button>
+        <button type="button" onclick="generateChamadaPDF()" class="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm">
+          <i class="fa-solid fa-file-pdf"></i>
+          <span>Gerar PDF</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal: Turma -->
   <div id="modal-turma" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
     <div class="modal-panel bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200/80 space-y-4">
