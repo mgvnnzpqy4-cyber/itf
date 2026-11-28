@@ -6343,7 +6343,7 @@
           docPdfAnnual,
           logoData,
           `BALANÇO FINANCEIRO ANUAL — ${ano}`,
-          "Demonstrativo Consolidado, Pagamentos por Aluno Mês a Mês e Saídas do Exercício",
+          "Demonstrativo Consolidado Mensal, Outras Entradas e Saídas do Exercício",
           [
             { label: "Exercício", value: ano },
             { label: "Saldo Inicial", value: formatBRL(startYearBalance) },
@@ -6384,64 +6384,6 @@
           }
         });
 
-        // Tabela: Pagamentos por Aluno Mês a Mês na Mesma Linha
-        const alunosMap = new Map();
-        state.alunos.forEach(al => {
-          alunosMap.set(al.id, { id: al.id, nome: al.nome });
-        });
-        Object.values(state.pagamentos).forEach(p => {
-          if ((p.mesKey || "").startsWith(`${ano}-`) && p.alunoId && !alunosMap.has(p.alunoId)) {
-            alunosMap.set(p.alunoId, { id: p.alunoId, nome: p.alunoNome || "Aluno" });
-          }
-        });
-
-        const alunosOrdenados = [...alunosMap.values()].sort((a, b) => (a.nome || "").localeCompare(b.nome || ""));
-        const fmtCompact = (v) => Number(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-        const alunosPagRows = alunosOrdenados.map(al => {
-          let totalAluno = 0;
-          const colsMes = MONTHS_PT.map(m => {
-            const rec = state.pagamentos[`${al.id}_${ano}-${m.num}`];
-            if (rec && rec.status === "pago") {
-              const val = Number(rec.valor || 0);
-              totalAluno += val;
-              return fmtCompact(val);
-            }
-            if (rec && rec.status === "parcial") {
-              const val = Number(rec.valor || 0);
-              totalAluno += val;
-              return `${fmtCompact(val)} (P)`;
-            }
-            if (rec && rec.status === "isento") return "Isento";
-            if (rec && rec.status === "sem_cobranca") return "S/ Cobr.";
-            if (rec && rec.status === "desistiu") return "Desistiu";
-            return "-";
-          });
-          return [al.nome, ...colsMes, formatBRL(totalAluno)];
-        });
-
-        const yAlunos = docPdfAnnual.lastAutoTable.finalY + 9;
-        docPdfAnnual.setFont("helvetica", "bold");
-        docPdfAnnual.setFontSize(10);
-        docPdfAnnual.setTextColor(15, 23, 42);
-        docPdfAnnual.text(`Controle Anual de Pagamentos por Aluno — Mês a Mês (${ano})`, 14, yAlunos);
-
-        docPdfAnnual.autoTable({
-          startY: yAlunos + 3,
-          head: [["Aluno", ...MONTHS_PT.map(m => m.short), "Total Ano"]],
-          body: alunosPagRows.length
-            ? alunosPagRows
-            : [["Nenhum aluno cadastrado", ...Array(12).fill("-"), formatBRL(0)]],
-          theme: "grid",
-          headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontSize: 7, halign: "center" },
-          bodyStyles: { fontSize: 7, cellPadding: 2, halign: "right" },
-          alternateRowStyles: { fillColor: [248, 250, 252] },
-          columnStyles: {
-            0: { cellWidth: 46, halign: "left", fontStyle: "bold" },
-            13: { cellWidth: 23, halign: "right", fontStyle: "bold", textColor: [5, 150, 105] }
-          }
-        });
-
         const entradasAvulsasAno = state.entradasAvulsas.filter(e => (e.data || "").startsWith(ano))
           .sort((a, b) => (a.data || "").localeCompare(b.data || ""));
 
@@ -6478,14 +6420,22 @@
           .sort((a, b) => (a.data || "").localeCompare(b.data || ""));
 
         if (saidasAno.length) {
-          const nextY = docPdfAnnual.lastAutoTable.finalY + 9;
-          docPdfAnnual.setFont("helvetica", "bold");
-          docPdfAnnual.setFontSize(10);
-          docPdfAnnual.setTextColor(15, 23, 42);
-          docPdfAnnual.text(`Detalhamento de Saídas Registradas (${ano})`, 14, nextY);
+          docPdfAnnual.addPage();
+          const nextY = drawExecutivePdfHeader(
+            docPdfAnnual,
+            logoData,
+            `DETALHAMENTO DE SAÍDAS REGISTRADAS — ${ano}`,
+            "Relação Completa de Despesas e Comprovantes do Exercício",
+            [
+              { label: "Exercício", value: ano },
+              { label: "Qtd. Lançamentos", value: `${saidasAno.length} ${saidasAno.length === 1 ? "saída" : "saídas"}` },
+              { label: "Total de Saídas", value: formatBRL(totalSaidas) },
+              { label: "Saldo Final Ano", value: formatBRL(endYearBalance) }
+            ]
+          );
 
           docPdfAnnual.autoTable({
-            startY: nextY + 3,
+            startY: nextY,
             head: [["Data", "Descrição", "Categoria", "Comprovante", "Valor"]],
             body: saidasAno.map(s => [
               formatDateBR(s.data),
