@@ -1933,7 +1933,7 @@
 
   <!-- Modal: Registrar Pagamento Manual -->
   <div id="modal-pagamento" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
-    <div class="modal-panel bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200/80 space-y-4 overflow-hidden">
+    <div class="modal-panel bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200/80 space-y-4 overflow-y-auto max-h-[90vh]">
       <div class="flex items-center justify-between border-b border-slate-100 pb-3.5">
         <div>
           <h3 class="text-lg font-extrabold text-slate-900">Controle de Mensalidade</h3>
@@ -1946,50 +1946,89 @@
         <input type="hidden" id="pag-mes-key">
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1.5">Situação do Pagamento</label>
-          <select id="pag-status" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-bold outline-none focus:border-emerald-500">
+          <select id="pag-status" onchange="onPagStatusChange()" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-bold outline-none focus:border-emerald-500">
             <option value="pago">✅ PAGO (Entra no Caixa)</option>
-            <option value="parcial">🌓 PAGO PARCIALMENTE (Entra no Caixa)</option>
+            <option value="parcial">🌓 PAGO PARCIALMENTE (Lançar Parcelas / Datas Separadas)</option>
             <option value="pendente">⏳ PENDENTE</option>
             <option value="isento">➖ ISENTO / BOLSISTA</option>
             <option value="sem_cobranca">🚫 MÊS SEM COBRANÇA</option>
             <option value="desistiu">🚪 DESISTIU (Marca meses futuros como Desistiu)</option>
           </select>
         </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div class="min-w-0">
-            <label class="block text-xs font-bold text-slate-600 mb-1.5">Valor Pago (R$)</label>
-            <input type="number" step="0.01" min="0" id="pag-valor" required class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono font-bold outline-none focus:border-emerald-500">
+
+        <!-- Painel de Parcelas Separadas (exibido quando status = parcial) -->
+        <div id="pag-parcelas-section" class="hidden space-y-3 p-3.5 rounded-xl bg-purple-50/70 border border-purple-200/80">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-extrabold text-purple-950 uppercase tracking-wider">Lançamentos Parciais</span>
+            <span id="pag-parcelas-resumo" class="font-mono font-bold text-purple-800">Pago: R$ 0,00 • Resta: R$ 0,00</span>
           </div>
-          <div class="min-w-0">
-            <label class="block text-xs font-bold text-slate-600 mb-1.5">Mês em que foi pago</label>
-            <div class="grid grid-cols-2 gap-1.5">
-              <select id="pag-data-mes" class="w-full rounded-xl border border-slate-200 px-2.5 py-2.5 text-xs font-semibold outline-none focus:border-emerald-500">
-                <option value="01">Jan</option>
-                <option value="02">Fev</option>
-                <option value="03">Mar</option>
-                <option value="04">Abr</option>
-                <option value="05">Mai</option>
-                <option value="06">Jun</option>
-                <option value="07">Jul</option>
-                <option value="08">Ago</option>
-                <option value="09">Set</option>
-                <option value="10">Out</option>
-                <option value="11">Nov</option>
-                <option value="12">Dez</option>
+
+          <div id="pag-parcelas-list" class="space-y-1.5 max-h-40 overflow-y-auto"></div>
+
+          <div class="pt-2.5 border-t border-purple-200/70 space-y-2.5">
+            <p class="text-[11px] font-bold text-purple-900">Adicionar Novo Pagamento Parcial:</p>
+            <div class="grid grid-cols-2 gap-2">
+              <div class="min-w-0">
+                <label class="block text-[10px] font-bold text-purple-800 uppercase mb-1">Valor (R$)</label>
+                <input type="number" step="0.01" min="0.01" id="pag-parcela-valor" placeholder="0.00" class="w-full rounded-lg border border-purple-200 bg-white px-2.5 py-1.5 text-xs font-mono font-bold outline-none focus:border-purple-500">
+              </div>
+              <div class="min-w-0">
+                <label class="block text-[10px] font-bold text-purple-800 uppercase mb-1">Data do Pagamento</label>
+                <input type="date" id="pag-parcela-data" class="w-full rounded-lg border border-purple-200 bg-white px-2.5 py-1.5 text-xs font-mono outline-none focus:border-purple-500">
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <select id="pag-parcela-forma" class="flex-1 rounded-lg border border-purple-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-purple-500">
+                <option value="PIX">PIX</option>
+                <option value="Dinheiro">Dinheiro</option>
+                <option value="Cartão de Crédito/Débito">Cartão de Crédito/Débito</option>
+                <option value="Transferência">Transferência Bancária</option>
               </select>
-              <select id="pag-data-ano" class="w-full rounded-xl border border-slate-200 px-2.5 py-2.5 text-xs font-mono font-semibold outline-none focus:border-emerald-500"></select>
+              <button type="button" onclick="addPagamentoParcela()" class="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-2xs transition whitespace-nowrap shrink-0">
+                <i class="fa-solid fa-plus mr-1"></i> Lançar
+              </button>
             </div>
           </div>
         </div>
-        <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1.5">Forma de Pagamento</label>
-          <select id="pag-forma" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500">
-            <option value="PIX">PIX</option>
-            <option value="Dinheiro">Dinheiro</option>
-            <option value="Cartão de Crédito/Débito">Cartão de Crédito/Débito</option>
-            <option value="Transferência">Transferência Bancária</option>
-          </select>
+
+        <div id="pag-single-fields" class="space-y-4">
+          <div class="grid grid-cols-2 gap-3">
+            <div class="min-w-0">
+              <label class="block text-xs font-bold text-slate-600 mb-1.5">Valor Pago (R$)</label>
+              <input type="number" step="0.01" min="0" id="pag-valor" required class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono font-bold outline-none focus:border-emerald-500">
+            </div>
+            <div class="min-w-0">
+              <label class="block text-xs font-bold text-slate-600 mb-1.5">Mês em que foi pago</label>
+              <div class="grid grid-cols-2 gap-1.5">
+                <select id="pag-data-mes" class="w-full rounded-xl border border-slate-200 px-2.5 py-2.5 text-xs font-semibold outline-none focus:border-emerald-500">
+                  <option value="01">Jan</option>
+                  <option value="02">Fev</option>
+                  <option value="03">Mar</option>
+                  <option value="04">Abr</option>
+                  <option value="05">Mai</option>
+                  <option value="06">Jun</option>
+                  <option value="07">Jul</option>
+                  <option value="08">Ago</option>
+                  <option value="09">Set</option>
+                  <option value="10">Out</option>
+                  <option value="11">Nov</option>
+                  <option value="12">Dez</option>
+                </select>
+                <select id="pag-data-ano" class="w-full rounded-xl border border-slate-200 px-2.5 py-2.5 text-xs font-mono font-semibold outline-none focus:border-emerald-500"></select>
+              </div>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1.5">Forma de Pagamento</label>
+            <select id="pag-forma" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500">
+              <option value="PIX">PIX</option>
+              <option value="Dinheiro">Dinheiro</option>
+              <option value="Cartão de Crédito/Débito">Cartão de Crédito/Débito</option>
+              <option value="Transferência">Transferência Bancária</option>
+            </select>
+          </div>
         </div>
+
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1.5">Observação</label>
           <input type="text" id="pag-obs" placeholder="Ex: Pago via PIX com desconto" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500">
@@ -2341,6 +2380,8 @@
     let currentChamadaDraft = {};
     let selectedAtividadeId = null;
     let saidaComprovanteData = null;
+    let currentPagParcelasDraft = [];
+    let currentPagMensalidadeTotal = 0;
 
     // ==================== NAVEGAÇÃO E LAYOUT ====================
     const TAB_META = {
@@ -5027,6 +5068,82 @@
     };
 
     // ==================== PAGAMENTOS MÊS A MÊS ====================
+    function renderPagParcelasList() {
+      const listEl = document.getElementById("pag-parcelas-list");
+      const resumoEl = document.getElementById("pag-parcelas-resumo");
+      if (!listEl || !resumoEl) return;
+
+      const totalPago = currentPagParcelasDraft.reduce((acc, item) => acc + Number(item.valor || 0), 0);
+      const restante = Math.max(0, currentPagMensalidadeTotal - totalPago);
+      resumoEl.textContent = `Pago: ${formatBRL(totalPago)} • Resta: ${formatBRL(restante)}`;
+
+      if (!currentPagParcelasDraft.length) {
+        listEl.innerHTML = `<p class="text-[11px] text-purple-700/80 italic py-1.5">Nenhum lançamento parcial registrado ainda. Adicione abaixo.</p>`;
+        return;
+      }
+
+      listEl.innerHTML = currentPagParcelasDraft.map((p, idx) => `
+        <div class="flex items-center justify-between gap-2 bg-white px-3 py-2 rounded-lg border border-purple-200/80 text-xs">
+          <div class="min-w-0">
+            <span class="font-mono font-extrabold text-purple-900">${formatBRL(p.valor)}</span>
+            <span class="text-slate-500 ml-1.5">em <strong>${formatDateBR(p.data)}</strong> • ${escapeHtml(p.forma || "PIX")}</span>
+          </div>
+          <button type="button" onclick="removePagamentoParcela(${idx})" class="text-slate-400 hover:text-rose-600 p-1" title="Remover lançamento">
+            <i class="fa-solid fa-trash text-[11px]"></i>
+          </button>
+        </div>
+      `).join("");
+    }
+
+    window.onPagStatusChange = () => {
+      const st = document.getElementById("pag-status")?.value;
+      const isParcial = st === "parcial";
+      document.getElementById("pag-parcelas-section")?.classList.toggle("hidden", !isParcial);
+      document.getElementById("pag-single-fields")?.classList.toggle("hidden", isParcial);
+
+      if (isParcial) {
+        const totalPago = currentPagParcelasDraft.reduce((acc, item) => acc + Number(item.valor || 0), 0);
+        const restante = Math.max(0, currentPagMensalidadeTotal - totalPago);
+        const valInp = document.getElementById("pag-parcela-valor");
+        if (valInp && !valInp.value) {
+          valInp.value = restante > 0 ? restante.toFixed(2) : "";
+        }
+        renderPagParcelasList();
+      }
+    };
+
+    window.addPagamentoParcela = () => {
+      const valInp = document.getElementById("pag-parcela-valor");
+      const dataInp = document.getElementById("pag-parcela-data");
+      const formaSel = document.getElementById("pag-parcela-forma");
+      const valor = Number(valInp?.value || 0);
+      const data = dataInp?.value || getTodayISO();
+      const forma = formaSel?.value || "PIX";
+
+      if (valor <= 0) {
+        showToast("Informe um valor válido maior que zero.", "error");
+        return;
+      }
+
+      currentPagParcelasDraft.push({
+        id: "parc_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+        valor,
+        data,
+        forma
+      });
+      currentPagParcelasDraft.sort((a, b) => (a.data || "").localeCompare(b.data || ""));
+
+      const totalPago = currentPagParcelasDraft.reduce((acc, item) => acc + Number(item.valor || 0), 0);
+      const restante = Math.max(0, currentPagMensalidadeTotal - totalPago);
+      if (valInp) valInp.value = restante > 0 ? restante.toFixed(2) : "";
+      renderPagParcelasList();
+    };
+
+    window.removePagamentoParcela = (idx) => {
+      currentPagParcelasDraft.splice(idx, 1);
+      renderPagParcelasList();
+    };
+
     window.openPagamentoModal = (alunoId, mesNum, ano) => {
       const aluno = state.alunos.find(a => a.id === alunoId);
       if (!aluno) return;
@@ -5035,11 +5152,30 @@
       const existing = state.pagamentos[docId];
       const monthObj = MONTHS_PT.find(m => m.num === mesNum);
 
-      document.getElementById("pag-modal-subtitle").textContent = `${aluno.nome} — ${monthObj?.name || mesNum}/${ano}`;
+      currentPagMensalidadeTotal = Number(aluno.mensalidade ?? 0);
+      if (Array.isArray(existing?.parcelas) && existing.parcelas.length > 0) {
+        currentPagParcelasDraft = JSON.parse(JSON.stringify(existing.parcelas));
+      } else if (existing?.status === "parcial" && Number(existing?.valor || 0) > 0) {
+        const fallbackDate = (existing.dataPagamento && existing.dataPagamento.length === 10)
+          ? existing.dataPagamento
+          : `${(existing.dataPagamento || mesKey).slice(0, 7)}-01`;
+        currentPagParcelasDraft = [{
+          id: "parc_init",
+          valor: Number(existing.valor),
+          data: fallbackDate,
+          forma: existing.forma || "PIX"
+        }];
+      } else {
+        currentPagParcelasDraft = [];
+      }
+
+      document.getElementById("pag-modal-subtitle").textContent = `${aluno.nome} — ${monthObj?.name || mesNum}/${ano} (Mensalidade: ${formatBRL(currentPagMensalidadeTotal)})`;
       document.getElementById("pag-aluno-id").value = alunoId;
       document.getElementById("pag-mes-key").value = mesKey;
       document.getElementById("pag-status").value = existing?.status || "pago";
       document.getElementById("pag-valor").value = Number(existing?.valor ?? aluno.mensalidade ?? 0).toFixed(2);
+      document.getElementById("pag-parcela-data").value = getTodayISO();
+      document.getElementById("pag-parcela-valor").value = "";
 
       const savedPagDate = existing?.dataPagamento || `${ano}-${mesNum}`;
       const [pagY, pagM] = savedPagDate.split("-");
@@ -5055,6 +5191,7 @@
 
       document.getElementById("pag-forma").value = existing?.forma || "PIX";
       document.getElementById("pag-obs").value = existing?.obs || "";
+      onPagStatusChange();
       openModal("modal-pagamento");
     };
 
@@ -5071,6 +5208,59 @@
       const formaInformada = document.getElementById("pag-forma").value;
       const obsInformada = document.getElementById("pag-obs").value.trim();
 
+      if (statusEscolhido === "parcial") {
+        // Se o usuário preencheu o campo de nova parcela mas esqueceu de clicar em "+ Lançar", inclui automaticamente
+        const pendingVal = Number(document.getElementById("pag-parcela-valor")?.value || 0);
+        if (pendingVal > 0) {
+          currentPagParcelasDraft.push({
+            id: "parc_" + Date.now(),
+            valor: pendingVal,
+            data: document.getElementById("pag-parcela-data")?.value || getTodayISO(),
+            forma: document.getElementById("pag-parcela-forma")?.value || "PIX"
+          });
+          currentPagParcelasDraft.sort((a, b) => (a.data || "").localeCompare(b.data || ""));
+        }
+
+        if (!currentPagParcelasDraft.length) {
+          showToast("Lance pelo menos um pagamento parcial com valor e data.", "error");
+          return;
+        }
+
+        const totalParcelas = Number(currentPagParcelasDraft.reduce((acc, item) => acc + Number(item.valor || 0), 0).toFixed(2));
+        const mensalidadeBase = Number(aluno?.mensalidade || 0);
+        const quitado = mensalidadeBase > 0 && totalParcelas >= mensalidadeBase;
+        const lastParc = currentPagParcelasDraft[currentPagParcelasDraft.length - 1];
+
+        const payloadParcial = {
+          alunoId,
+          alunoNome: aluno?.nome || "",
+          turmaId: aluno?.turmaId || "",
+          mesKey,
+          status: quitado ? "pago" : "parcial",
+          valor: totalParcelas,
+          parcelas: currentPagParcelasDraft,
+          dataPagamento: (lastParc?.data || mesKey).slice(0, 7),
+          forma: lastParc?.forma || formaInformada,
+          obs: obsInformada
+        };
+
+        try {
+          await setDoc(doc(db, "gestao_itf_pagamentos", docId), payloadParcial);
+          closeModal("modal-pagamento");
+          showToast(quitado
+            ? `Parcelas somaram ${formatBRL(totalParcelas)} — mensalidade quitada como PAGO!`
+            : `Pagamentos parciais salvos (${formatBRL(totalParcelas)})!`);
+        } catch (err) {
+          handleFirestoreError(err, "salvar pagamentos parciais");
+        }
+        return;
+      }
+
+      const existingRec = state.pagamentos[docId];
+      const keepParcelas = (statusEscolhido === "pago" && Array.isArray(existingRec?.parcelas) && existingRec.parcelas.length > 0)
+        ? existingRec.parcelas
+        : [];
+
       const payload = {
         alunoId,
         alunoNome: aluno?.nome || "",
@@ -5078,6 +5268,7 @@
         mesKey,
         status: statusEscolhido,
         valor: valorInformado,
+        parcelas: keepParcelas,
         dataPagamento: `${pagAno}-${pagMes}`,
         forma: formaInformada,
         obs: obsInformada
@@ -5244,17 +5435,23 @@
           if (st === "pago") {
             btnStyle = "bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border-emerald-200";
             iconHtml = `<i class="fa-solid fa-check"></i>`;
-            titleText = `${m.name}/${ano}: Pago (${formatBRL(rec?.valor ?? al.mensalidade)})`;
+            const parcInfo = Array.isArray(rec?.parcelas) && rec.parcelas.length > 1
+              ? ` em ${rec.parcelas.length}x (${rec.parcelas.map(p => `${formatDateBR(p.data)}: ${formatBRL(p.valor)}`).join(" | ")})`
+              : "";
+            titleText = `${m.name}/${ano}: Pago (${formatBRL(rec?.valor ?? al.mensalidade)})${parcInfo}`;
           } else if (st === "parcial") {
             const pagoVal = Number(rec?.valor || 0);
             const faltaVal = Math.max(0, Number(al.mensalidade || 0) - pagoVal);
             btnStyle = "bg-purple-50 hover:bg-purple-100 text-purple-600 border-purple-200";
             iconHtml = `<i class="fa-solid fa-circle-half-stroke"></i>`;
-            titleText = `${m.name}/${ano}: Pago Parcial (${formatBRL(pagoVal)} pago • Falta ${formatBRL(faltaVal)})`;
+            const parcDetalhes = Array.isArray(rec?.parcelas) && rec.parcelas.length
+              ? ` [${rec.parcelas.map(p => `${formatDateBR(p.data)}: ${formatBRL(p.valor)}`).join(" + ")}]`
+              : "";
+            titleText = `${m.name}/${ano}: Pago Parcial (${formatBRL(pagoVal)} pago${parcDetalhes} • Falta ${formatBRL(faltaVal)})`;
           } else if (st === "isento") {
-            btnStyle = "bg-slate-100 hover:bg-slate-200 text-slate-500 border-slate-200";
+            btnStyle = "bg-slate-100 hover:bg-slate-200/80 text-slate-500 border-slate-200";
             iconHtml = `<i class="fa-solid fa-minus"></i>`;
-            titleText = `${m.name}/${ano}: Isento`;
+            titleText = `${m.name}/${ano}: Isento / Bolsista`;
           } else if (st === "sem_cobranca") {
             btnStyle = "bg-sky-50 hover:bg-sky-100 text-sky-600 border-sky-200";
             iconHtml = `<i class="fa-solid fa-ban"></i>`;
@@ -5262,12 +5459,12 @@
           } else if (st === "desistiu") {
             btnStyle = "bg-rose-50 hover:bg-rose-100 text-rose-600 border-rose-200";
             iconHtml = `<i class="fa-solid fa-door-open"></i>`;
-            titleText = `${m.name}/${ano}: Desistiu`;
+            titleText = `${m.name}/${ano}: Aluno desistiu`;
           }
 
           return `
             <td class="py-2.5 px-1.5 text-center">
-              <button type="button" onclick="openPagamentoModal('${al.id}', '${m.num}', '${ano}')" title="${escapeHtml(titleText)}" class="w-8 h-8 rounded-lg border inline-flex items-center justify-center text-xs transition ${btnStyle}">
+              <button type="button" onclick="openPagamentoModal('${al.id}', '${m.num}', '${ano}')" title="${escapeHtml(titleText)}" class="w-8 h-8 rounded-lg border ${btnStyle} inline-flex items-center justify-center text-xs transition active:scale-95">
                 ${iconHtml}
               </button>
             </td>
@@ -5275,13 +5472,10 @@
         }).join("");
 
         return `
-          <tr class="hover:bg-slate-50/70 transition">
-            <td class="py-3 px-4 sticky left-0 bg-white z-10 border-r border-slate-200/70">
-              <div class="flex items-center gap-1.5">
-                <p class="font-bold text-slate-900 truncate max-w-[180px] sm:max-w-[230px]">${escapeHtml(al.nome)}</p>
-                ${al.status === "inativo" ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">Desistente</span>` : ""}
-              </div>
-              <p class="text-[11px] text-slate-400 truncate">${escapeHtml(turma?.nome || "Sem Turma")} • ${formatBRL(al.mensalidade)}</p>
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="py-2.5 px-4 sticky left-0 bg-white z-10 border-r border-slate-200/70">
+              <div class="font-bold text-slate-900 text-xs sm:text-sm truncate max-w-[190px]" title="${escapeHtml(al.nome)}">${escapeHtml(al.nome)}</div>
+              <div class="text-[11px] text-slate-400 truncate max-w-[190px]">${escapeHtml(turma?.nome || "Sem turma")} • ${formatBRL(al.mensalidade)}</div>
             </td>
             ${cellsHtml}
           </tr>
@@ -5289,29 +5483,17 @@
       }).join("");
     };
 
+    // ==================== ENTRADAS AVULSAS & SAÍDAS DO CAIXA ====================
     window.openEntradaModal = (entradaId = null) => {
-      const item = entradaId ? state.entradasAvulsas.find(x => x.id === entradaId) : null;
-      document.getElementById("modal-entrada-title").textContent = item ? "Editar Entrada no Caixa" : "Registrar Entrada no Caixa";
-      document.getElementById("btn-submit-entrada").textContent = item ? "Salvar Alterações" : "Registrar Entrada";
-      document.getElementById("entrada-id").value = item ? item.id : "";
-      document.getElementById("entrada-descricao").value = item ? (item.descricao || "") : "";
-      document.getElementById("entrada-valor").value = item ? Number(item.valor || 0).toFixed(2) : "";
-      document.getElementById("entrada-data").value = item ? (item.data || getTodayISO()) : getTodayISO();
-
-      const catSel = document.getElementById("entrada-categoria");
-      const catVal = item?.categoria || "Outras Receitas";
-      if (catSel && ![...catSel.options].some(o => o.value === catVal)) {
-        catSel.add(new Option(catVal, catVal));
-      }
-      catSel.value = catVal;
-
-      const formaSel = document.getElementById("entrada-forma");
-      const formaVal = item?.forma || "PIX";
-      if (formaSel && ![...formaSel.options].some(o => o.value === formaVal)) {
-        formaSel.add(new Option(formaVal, formaVal));
-      }
-      formaSel.value = formaVal;
-
+      const ent = entradaId ? state.entradasAvulsas.find(x => x.id === entradaId) : null;
+      document.getElementById("modal-entrada-title").textContent = ent ? "Editar Entrada no Caixa" : "Registrar Entrada no Caixa";
+      document.getElementById("btn-submit-entrada").textContent = ent ? "Salvar Alterações" : "Registrar Entrada";
+      document.getElementById("entrada-id").value = ent ? ent.id : "";
+      document.getElementById("entrada-descricao").value = ent ? (ent.descricao || "") : "";
+      document.getElementById("entrada-valor").value = ent ? Number(ent.valor || 0).toFixed(2) : "";
+      document.getElementById("entrada-data").value = ent ? (ent.data || getTodayISO()) : getTodayISO();
+      document.getElementById("entrada-categoria").value = ent ? (ent.categoria || "Outras Receitas") : "Outras Receitas";
+      document.getElementById("entrada-forma").value = ent ? (ent.forma || "PIX") : "PIX";
       openModal("modal-entrada");
     };
 
@@ -5321,7 +5503,7 @@
       const payload = {
         descricao: document.getElementById("entrada-descricao").value.trim(),
         valor: Number(document.getElementById("entrada-valor").value || 0),
-        data: document.getElementById("entrada-data").value,
+        data: document.getElementById("entrada-data").value || getTodayISO(),
         categoria: document.getElementById("entrada-categoria").value,
         forma: document.getElementById("entrada-forma").value
       };
@@ -5339,84 +5521,76 @@
     };
 
     window.deleteEntradaAvulsa = (id) => {
-      openConfirmModal("Excluir Entrada", "Deseja excluir este lançamento de entrada avulsa do caixa?", async () => {
+      openConfirmModal("Excluir Entrada", "Tem certeza que deseja excluir esta entrada do caixa?", async () => {
         try {
           await deleteDoc(doc(db, "gestao_itf_entradas", id));
-          state.entradasAvulsas = state.entradasAvulsas.filter(e => e.id !== id);
+          state.entradasAvulsas = state.entradasAvulsas.filter(x => x.id !== id);
           refreshAllViews();
-          showToast("Entrada removida.");
-        } catch (e) {
-          handleFirestoreError(e, "excluir entrada");
+          showToast("Entrada excluída.");
+        } catch (err) {
+          handleFirestoreError(err, "excluir entrada");
         }
       });
     };
 
     window.openSaidaModal = (saidaId = null) => {
-      const item = saidaId ? state.saidas.find(x => x.id === saidaId) : null;
-      saidaComprovanteData = item?.comprovante || null;
-      document.getElementById("modal-saida-title").textContent = item ? "Editar Saída do Caixa" : "Registrar Saída do Caixa";
-      document.getElementById("btn-submit-saida").textContent = item ? "Salvar Alterações" : "Registrar Saída";
-      document.getElementById("saida-id").value = item ? item.id : "";
-      document.getElementById("saida-descricao").value = item ? (item.descricao || "") : "";
-      document.getElementById("saida-valor").value = item ? Number(item.valor || 0).toFixed(2) : "";
-      document.getElementById("saida-data").value = item ? (item.data || getTodayISO()) : getTodayISO();
-
-      const catSel = document.getElementById("saida-categoria");
-      const catVal = item?.categoria || "Material Didático / Equipamentos";
-      if (catSel && ![...catSel.options].some(o => o.value === catVal)) {
-        catSel.add(new Option(catVal, catVal));
-      }
-      catSel.value = catVal;
-
-      document.getElementById("saida-file-label").textContent = item?.comprovante?.name
-        ? `Anexado: ${item.comprovante.name} (clique para substituir)`
+      const sai = saidaId ? state.saidas.find(x => x.id === saidaId) : null;
+      document.getElementById("modal-saida-title").textContent = sai ? "Editar Saída do Caixa" : "Registrar Saída do Caixa";
+      document.getElementById("btn-submit-saida").textContent = sai ? "Salvar Alterações" : "Registrar Saída";
+      document.getElementById("saida-id").value = sai ? sai.id : "";
+      document.getElementById("saida-descricao").value = sai ? (sai.descricao || "") : "";
+      document.getElementById("saida-valor").value = sai ? Number(sai.valor || 0).toFixed(2) : "";
+      document.getElementById("saida-data").value = sai ? (sai.data || getTodayISO()) : getTodayISO();
+      document.getElementById("saida-categoria").value = sai ? (sai.categoria || "Outros") : "Material Didático / Equipamentos";
+      saidaComprovanteData = sai?.comprovante || null;
+      const fileInput = document.getElementById("saida-comprovante");
+      if (fileInput) fileInput.value = "";
+      document.getElementById("saida-file-label").textContent = saidaComprovanteData
+        ? `Comprovante anexado: ${saidaComprovanteData.name || "Arquivo"} (clique para substituir)`
         : "Clique para anexar foto ou PDF do comprovante";
-      document.getElementById("saida-comprovante").value = "";
       openModal("modal-saida");
     };
 
     window.handleSaidaFileChange = (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
-      document.getElementById("saida-file-label").textContent = file.name;
+      document.getElementById("saida-file-label").textContent = `Carregando: ${file.name}...`;
 
-      if (file.type.startsWith("image/")) {
-        const reader = new FileReader();
-        reader.onload = (ev) => {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const rawDataUrl = ev.target.result;
+        if (file.type.startsWith("image/")) {
           const img = new Image();
           img.onload = () => {
+            const maxDim = 1000;
+            let w = img.width;
+            let h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+              else { w = Math.round((w * maxDim) / h); h = maxDim; }
+            }
             const canvas = document.createElement("canvas");
-            const maxW = 900;
-            const scale = Math.min(1, maxW / img.width);
-            canvas.width = img.width * scale;
-            canvas.height = img.height * scale;
+            canvas.width = w;
+            canvas.height = h;
             const ctx = canvas.getContext("2d");
-            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            saidaComprovanteData = {
-              name: file.name,
-              type: "image/jpeg",
-              dataUrl: canvas.toDataURL("image/jpeg", 0.72)
-            };
+            ctx.drawImage(img, 0, 0, w, h);
+            const compressed = canvas.toDataURL("image/jpeg", 0.72);
+            saidaComprovanteData = { name: file.name, type: "image/jpeg", dataUrl: compressed };
+            document.getElementById("saida-file-label").textContent = `Anexado: ${file.name}`;
           };
-          img.src = ev.target.result;
-        };
-        reader.readAsDataURL(file);
-      } else {
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-          if (ev.target.result.length > 900000) {
-            showToast("Arquivo PDF muito grande (máx. ~650KB).", "error");
+          img.src = rawDataUrl;
+        } else {
+          if (rawDataUrl.length > 900000) {
+            showToast("PDF muito grande. Prefira imagem ou PDF menor que 650KB.", "error");
+            document.getElementById("saida-file-label").textContent = "Arquivo excede o limite — escolha outro";
             saidaComprovanteData = null;
             return;
           }
-          saidaComprovanteData = {
-            name: file.name,
-            type: file.type,
-            dataUrl: ev.target.result
-          };
-        };
-        reader.readAsDataURL(file);
-      }
+          saidaComprovanteData = { name: file.name, type: file.type || "application/pdf", dataUrl: rawDataUrl };
+          document.getElementById("saida-file-label").textContent = `Anexado: ${file.name}`;
+        }
+      };
+      reader.readAsDataURL(file);
     };
 
     window.handleSaveSaida = async (e) => {
@@ -5425,7 +5599,7 @@
       const payload = {
         descricao: document.getElementById("saida-descricao").value.trim(),
         valor: Number(document.getElementById("saida-valor").value || 0),
-        data: document.getElementById("saida-data").value,
+        data: document.getElementById("saida-data").value || getTodayISO(),
         categoria: document.getElementById("saida-categoria").value,
         comprovante: saidaComprovanteData || null
       };
@@ -5435,6 +5609,7 @@
         } else {
           await addDoc(collection(db, "gestao_itf_saidas"), payload);
         }
+        saidaComprovanteData = null;
         closeModal("modal-saida");
         showToast(id ? "Saída atualizada com sucesso!" : "Saída registrada no caixa!");
       } catch (err) {
@@ -5442,87 +5617,118 @@
       }
     };
 
+    window.viewComprovante = (saidaId) => {
+      const sai = state.saidas.find(x => x.id === saidaId);
+      if (!sai?.comprovante?.dataUrl) {
+        showToast("Comprovante não disponível.", "info");
+        return;
+      }
+      const comp = sai.comprovante;
+      document.getElementById("view-comp-title").textContent = sai.descricao || "Comprovante de Saída";
+      document.getElementById("view-comp-subtitle").textContent = `${formatDateBR(sai.data)} • ${formatBRL(sai.valor)}`;
+      const dl = document.getElementById("view-comp-download");
+      dl.href = comp.dataUrl;
+      dl.download = comp.name || "comprovante";
+
+      const body = document.getElementById("view-comp-body");
+      if ((comp.type || "").includes("pdf") || comp.dataUrl.startsWith("data:application/pdf")) {
+        body.innerHTML = `<iframe src="${comp.dataUrl}" class="w-full h-[60vh] rounded-lg border border-slate-200"></iframe>`;
+      } else {
+        body.innerHTML = `<img src="${comp.dataUrl}" alt="Comprovante" class="max-h-[65vh] w-auto rounded-lg shadow-sm">`;
+      }
+      openModal("modal-view-comprovante");
+    };
+
     window.deleteSaida = (id) => {
-      openConfirmModal("Excluir Saída", "Deseja excluir este lançamento de saída do caixa?", async () => {
+      openConfirmModal("Excluir Saída", "Tem certeza que deseja excluir esta saída do caixa?", async () => {
         try {
           await deleteDoc(doc(db, "gestao_itf_saidas", id));
-          state.saidas = state.saidas.filter(s => s.id !== id);
+          state.saidas = state.saidas.filter(x => x.id !== id);
           refreshAllViews();
-          showToast("Saída removida.");
-        } catch (e) {
-          handleFirestoreError(e, "excluir saída");
+          showToast("Saída excluída.");
+        } catch (err) {
+          handleFirestoreError(err, "excluir saída");
         }
       });
     };
 
     window.deleteMonthBalancoData = () => {
-      const ano = document.getElementById("caixa-ano")?.value || String(new Date().getFullYear());
-      const mes = document.getElementById("caixa-mes")?.value || "01";
-      const monthObj = MONTHS_PT.find(m => m.num === mes);
+      const ano = document.getElementById("caixa-ano")?.value;
+      const mes = document.getElementById("caixa-mes")?.value;
+      if (!ano || !mes) return;
       const mesKey = `${ano}-${mes}`;
+      const monthObj = MONTHS_PT.find(m => m.num === mes);
+      const saidasMes = state.saidas.filter(s => (s.data || "").startsWith(mesKey));
+      const entradasMes = state.entradasAvulsas.filter(e => (e.data || "").startsWith(mesKey));
 
-      const pagsMesIds = Object.keys(state.pagamentos).filter(docId => {
-        const p = state.pagamentos[docId];
-        return ((p?.dataPagamento || p?.mesKey || "").slice(0, 7)) === mesKey;
-      });
-      const entradasMesIds = state.entradasAvulsas.filter(e => (e.data || "").startsWith(mesKey)).map(e => e.id);
-      const saidasMesIds = state.saidas.filter(s => (s.data || "").startsWith(mesKey)).map(s => s.id);
-      const totalItens = pagsMesIds.length + entradasMesIds.length + saidasMesIds.length;
-
-      if (totalItens === 0) {
-        showToast(`Não há dados financeiros registrados em ${monthObj?.name || mes}/${ano}.`, "info");
+      if (!saidasMes.length && !entradasMes.length) {
+        showToast("Não há entradas avulsas ou saídas lançadas neste mês para limpar.", "info");
         return;
       }
 
       openConfirmModal(
-        `Apagar Balanço de ${monthObj?.name || mes}/${ano}`,
-        `Tem certeza que deseja apagar permanentemente todos os ${totalItens} registros financeiros deste mês (${pagsMesIds.length} mensalidades, ${entradasMesIds.length} entradas avulsas e ${saidasMesIds.length} saídas)?`,
+        `Limpar Lançamentos de ${monthObj?.name || mes}/${ano}`,
+        `Deseja excluir ${entradasMes.length} entrada(s) avulsa(s) e ${saidasMes.length} saída(s) de ${monthObj?.name || mes}/${ano}?`,
         async () => {
           try {
             const batch = writeBatch(db);
-            pagsMesIds.forEach(docId => batch.delete(doc(db, "gestao_itf_pagamentos", docId)));
-            entradasMesIds.forEach(id => batch.delete(doc(db, "gestao_itf_entradas", id)));
-            saidasMesIds.forEach(id => batch.delete(doc(db, "gestao_itf_saidas", id)));
+            saidasMes.forEach(s => batch.delete(doc(db, "gestao_itf_saidas", s.id)));
+            entradasMes.forEach(e => batch.delete(doc(db, "gestao_itf_entradas", e.id)));
             await batch.commit();
-
-            pagsMesIds.forEach(docId => delete state.pagamentos[docId]);
-            state.entradasAvulsas = state.entradasAvulsas.filter(e => !entradasMesIds.includes(e.id));
-            state.saidas = state.saidas.filter(s => !saidasMesIds.includes(s.id));
-
-            refreshAllViews();
-            showToast(`Dados do balanço de ${monthObj?.name || mes}/${ano} apagados com sucesso.`);
+            showToast(`Lançamentos de ${monthObj?.name || mes}/${ano} removidos!`);
           } catch (err) {
-            handleFirestoreError(err, "apagar dados do mês");
+            handleFirestoreError(err, "limpar lançamentos do mês");
           }
         }
       );
-    };
-
-    window.viewComprovante = (saidaId) => {
-      const s = state.saidas.find(x => x.id === saidaId);
-      if (!s || !s.comprovante) return;
-      document.getElementById("view-comp-title").textContent = s.descricao;
-      document.getElementById("view-comp-subtitle").textContent = `${formatDateBR(s.data)} • ${formatBRL(s.valor)} • ${s.comprovante.name}`;
-      const dl = document.getElementById("view-comp-download");
-      dl.href = s.comprovante.dataUrl;
-      dl.download = s.comprovante.name || "comprovante";
-
-      const body = document.getElementById("view-comp-body");
-      if (s.comprovante.type === "application/pdf") {
-        body.innerHTML = `<iframe src="${s.comprovante.dataUrl}" class="w-full h-[60vh] rounded-lg border-0"></iframe>`;
-      } else {
-        body.innerHTML = `<img src="${s.comprovante.dataUrl}" alt="Comprovante" class="max-h-[60vh] rounded-lg shadow-sm object-contain">`;
-      }
-      openModal("modal-view-comprovante");
     };
 
     function getPagamentoEffectiveMonth(p) {
       return (p?.dataPagamento || p?.mesKey || "").slice(0, 7);
     }
 
+    function getPagamentoCashItems() {
+      const items = [];
+      Object.values(state.pagamentos).forEach(p => {
+        if (p.status !== "pago" && p.status !== "parcial") return;
+        if (Array.isArray(p.parcelas) && p.parcelas.length > 0) {
+          p.parcelas.forEach((parc, idx) => {
+            const effMonth = (parc.data || p.dataPagamento || p.mesKey || "").slice(0, 7);
+            items.push({
+              alunoId: p.alunoId,
+              alunoNome: p.alunoNome,
+              turmaId: p.turmaId,
+              mesKey: p.mesKey,
+              status: p.status,
+              valor: Number(parc.valor || 0),
+              effectiveMonth: effMonth,
+              dataExact: parc.data || effMonth,
+              forma: parc.forma || p.forma || "PIX",
+              parcelaLabel: p.parcelas.length > 1 ? `Parcela ${idx + 1}/${p.parcelas.length}` : (p.status === "parcial" ? "Parcial" : "")
+            });
+          });
+        } else {
+          const effMonth = getPagamentoEffectiveMonth(p);
+          items.push({
+            alunoId: p.alunoId,
+            alunoNome: p.alunoNome,
+            turmaId: p.turmaId,
+            mesKey: p.mesKey,
+            status: p.status,
+            valor: Number(p.valor || 0),
+            effectiveMonth: effMonth,
+            dataExact: effMonth,
+            forma: p.forma || "PIX",
+            parcelaLabel: p.status === "parcial" ? "Parcial" : ""
+          });
+        }
+      });
+      return items;
+    }
+
     function computeYearlyBalance(ano) {
-      const allPags = Object.values(state.pagamentos).filter(p => p.status === "pago" || p.status === "parcial");
-      const priorEntradasPags = allPags.filter(p => getPagamentoEffectiveMonth(p) < `${ano}-01`).reduce((acc, p) => acc + Number(p.valor || 0), 0);
+      const allPagItems = getPagamentoCashItems();
+      const priorEntradasPags = allPagItems.filter(p => p.effectiveMonth < `${ano}-01`).reduce((acc, p) => acc + p.valor, 0);
       const priorEntradasAvulsas = state.entradasAvulsas.filter(e => (e.data || "") < `${ano}-01-01`).reduce((acc, e) => acc + Number(e.valor || 0), 0);
       const priorSaidas = state.saidas.filter(s => (s.data || "") < `${ano}-01-01`).reduce((acc, s) => acc + Number(s.valor || 0), 0);
 
@@ -5532,7 +5738,7 @@
       const rows = MONTHS_PT.map(m => {
         const mesKey = `${ano}-${m.num}`;
         const prevBalance = running;
-        const entradasPags = allPags.filter(p => getPagamentoEffectiveMonth(p) === mesKey).reduce((acc, p) => acc + Number(p.valor || 0), 0);
+        const entradasPags = allPagItems.filter(p => p.effectiveMonth === mesKey).reduce((acc, p) => acc + p.valor, 0);
         const entradasAvulsas = state.entradasAvulsas.filter(e => (e.data || "").startsWith(mesKey)).reduce((acc, e) => acc + Number(e.valor || 0), 0);
         const entradas = entradasPags + entradasAvulsas;
         const saidas = state.saidas.filter(s => (s.data || "").startsWith(mesKey)).reduce((acc, s) => acc + Number(s.valor || 0), 0);
@@ -5574,10 +5780,10 @@
 
       const mesKey = `${ano}-${mes}`;
       const saidasMes = state.saidas.filter(s => (s.data || "").startsWith(mesKey));
-      const entradasPagsMes = Object.values(state.pagamentos).filter(p => (p.status === "pago" || p.status === "parcial") && getPagamentoEffectiveMonth(p) === mesKey);
+      const entradasPagsMes = getPagamentoCashItems().filter(p => p.effectiveMonth === mesKey);
       const entradasAvulsasMes = state.entradasAvulsas.filter(e => (e.data || "").startsWith(mesKey));
 
-      const totalEntradasMes = entradasPagsMes.reduce((a, b) => a + Number(b.valor || 0), 0)
+      const totalEntradasMes = entradasPagsMes.reduce((a, b) => a + b.valor, 0)
         + entradasAvulsasMes.reduce((a, b) => a + Number(b.valor || 0), 0);
 
       document.getElementById("caixa-total-saidas-mes").textContent = formatBRL(saidasMes.reduce((a, b) => a + Number(b.valor || 0), 0));
@@ -5618,19 +5824,21 @@
           </div>
         `),
         ...entradasPagsMes.map(p => {
-          const refLabel = p.mesKey && p.mesKey !== getPagamentoEffectiveMonth(p)
+          const refLabel = p.mesKey && p.mesKey !== p.effectiveMonth
             ? ` • Ref. ${formatDateBR(p.mesKey)}`
             : "";
           const [refAno, refMes] = (p.mesKey || "").split("-");
           const canEditPag = Boolean(p.alunoId && refAno && refMes);
+          const badgeText = p.parcelaLabel ? `Mensalidade (${p.parcelaLabel})` : "Mensalidade";
+          const isParcialBadge = p.status === "parcial" || Boolean(p.parcelaLabel);
           return `
           <div class="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50">
             <div class="min-w-0">
               <div class="flex items-center gap-1.5">
-                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${p.status === "parcial" ? "bg-purple-50 text-purple-700 border border-purple-200" : "bg-slate-100 text-slate-600"} uppercase">${p.status === "parcial" ? "Mensalidade (Parcial)" : "Mensalidade"}</span>
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${isParcialBadge ? "bg-purple-50 text-purple-700 border border-purple-200" : "bg-slate-100 text-slate-600"} uppercase">${escapeHtml(badgeText)}</span>
                 <p class="font-bold text-sm text-slate-800 truncate">${escapeHtml(p.alunoNome || "Aluno")}</p>
               </div>
-              <p class="text-xs text-slate-400">Pago em ${formatDateBR(getPagamentoEffectiveMonth(p))}${refLabel} • ${escapeHtml(p.forma || "PIX")}</p>
+              <p class="text-xs text-slate-400">Pago em ${formatDateBR(p.dataExact)}${refLabel} • ${escapeHtml(p.forma || "PIX")}</p>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
               <span class="font-mono font-bold text-sm text-emerald-600 mr-1">${formatBRL(p.valor)}</span>
@@ -5679,7 +5887,7 @@
       const ativDetailEl = document.getElementById("kpi-atividades-detail");
       if (ativDetailEl) ativDetailEl.textContent = `Atividades: ${pctAtiv}% entregues`;
 
-      const entradasMes = Object.values(state.pagamentos).filter(p => (p.status === "pago" || p.status === "parcial") && getPagamentoEffectiveMonth(p) === mesKey).reduce((a, b) => a + Number(b.valor || 0), 0)
+      const entradasMes = getPagamentoCashItems().filter(p => p.effectiveMonth === mesKey).reduce((a, b) => a + b.valor, 0)
         + state.entradasAvulsas.filter(e => (e.data || "").startsWith(mesKey)).reduce((a, b) => a + Number(b.valor || 0), 0);
       const saidasMes = state.saidas.filter(s => (s.data || "").startsWith(mesKey)).reduce((a, b) => a + Number(b.valor || 0), 0);
       const saldoGeral = getCurrentTotalBalance();
@@ -5830,12 +6038,9 @@
       docPdf.setTextColor(209, 250, 229);
       docPdf.text(subtitle, 38, 21);
 
-      const nowStr = new Date().toLocaleDateString("pt-BR");
       docPdf.setFontSize(8);
-      docPdf.setTextColor(253, 230, 138);
-      docPdf.text(`Emitido em ${nowStr}`, pageW - 14, 14, { align: "right" });
       docPdf.setTextColor(255, 255, 255);
-      docPdf.text("Gestão ITF", pageW - 14, 20.5, { align: "right" });
+      docPdf.text("Gestão ITF", pageW - 14, 21, { align: "right" });
 
       let curY = 41;
       if (metaPairs.length) {
@@ -6135,12 +6340,11 @@
       if (tipo === "mensal_resumido") {
         const monthRow = rows.find(r => r.mesNum === mes) || rows[0];
         const mesKey = `${ano}-${mes}`;
-        const entradasPagsMes = Object.values(state.pagamentos)
-          .filter(p => (p.status === "pago" || p.status === "parcial") && getPagamentoEffectiveMonth(p) === mesKey);
+        const entradasPagsMes = getPagamentoCashItems().filter(p => p.effectiveMonth === mesKey);
         const entradasAvulsasMes = state.entradasAvulsas
           .filter(e => (e.data || "").startsWith(mesKey))
           .sort((a, b) => (a.data || "").localeCompare(b.data || ""));
-        const qtdPagantes = entradasPagsMes.length;
+        const qtdPagantes = new Set(entradasPagsMes.map(p => p.alunoId || p.alunoNome)).size;
         const saidasMes = state.saidas
           .filter(s => (s.data || "").startsWith(mesKey))
           .sort((a, b) => (a.data || "").localeCompare(b.data || ""));
@@ -6231,15 +6435,16 @@
       } else if (tipo === "mensal") {
         const monthRow = rows.find(r => r.mesNum === mes) || rows[0];
         const mesKey = `${ano}-${mes}`;
-        const entradasPagsRows = Object.values(state.pagamentos)
-          .filter(p => (p.status === "pago" || p.status === "parcial") && getPagamentoEffectiveMonth(p) === mesKey)
+        const entradasPagsRows = getPagamentoCashItems()
+          .filter(p => p.effectiveMonth === mesKey)
           .map(p => {
             const refTag = p.mesKey && p.mesKey !== mesKey ? ` (Ref. ${formatDateBR(p.mesKey)})` : "";
+            const labelTipo = p.parcelaLabel ? `Mensalidade (${p.parcelaLabel})` : "Mensalidade";
             return {
-              data: getPagamentoEffectiveMonth(p),
-              origem: `${p.status === "parcial" ? "Mensalidade Parcial" : "Mensalidade"} — ${p.alunoNome || "Aluno"}${refTag}`,
+              data: p.dataExact,
+              origem: `${labelTipo} — ${p.alunoNome || "Aluno"}${refTag}`,
               forma: p.forma || "PIX",
-              valor: Number(p.valor || 0)
+              valor: p.valor
             };
           });
         const entradasAvulsasRows = state.entradasAvulsas
