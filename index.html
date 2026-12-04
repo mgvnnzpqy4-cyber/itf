@@ -781,10 +781,14 @@
       <section id="tab-chamada" class="tab-section hidden space-y-6">
         <div class="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-card space-y-5">
           <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 flex-1">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 flex-1">
               <div>
                 <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Selecione a Turma</label>
                 <select id="chamada-turma" onchange="loadChamadaView()" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold text-slate-800 bg-slate-50 focus:bg-white focus:border-emerald-500 outline-none"></select>
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Aula do Cronograma</label>
+                <select id="chamada-aula-select" onchange="onSelectChamadaAula()" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold text-slate-800 bg-slate-50 focus:bg-white focus:border-emerald-500 outline-none"></select>
               </div>
               <div>
                 <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Data da Aula</label>
@@ -856,10 +860,6 @@
               </thead>
               <tbody id="chamada-tbody" class="divide-y divide-slate-100 text-sm bg-white"></tbody>
             </table>
-          </div>
-          <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50/50">
-            <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">Datas do Cronograma & Chamadas Salvas</p>
-            <div id="chamada-dates-history" class="flex flex-wrap gap-1.5"></div>
           </div>
         </div>
       </section>
@@ -2384,6 +2384,9 @@
     let chartFinanceiro = null;
     let chartTurmas = null;
     let currentChamadaDraft = {};
+    let currentChamadaContextKey = "";
+    let currentChamadaDirty = false;
+    let lastSavedChamadaOverride = null;
     let selectedAtividadeId = null;
     let saidaComprovanteData = null;
     let currentPagParcelasDraft = [];
@@ -3179,15 +3182,15 @@
         if (!el) return;
         const prev = el.value;
         el.innerHTML = optionsAll;
-        if ([...el.options].some(o => o.value === prev)) el.value = prev;
+        if (prev && [...el.options].some(o => o.value === prev)) el.value = prev;
       });
 
       ["aulas-filter-turma", "chamada-turma", "ativ-turma", "bulk-aula-turma", "single-aula-turma", "aluno-turma", "import-alunos-turma"].forEach(id => {
         const el = document.getElementById(id);
         if (!el) return;
-        const prev = el.value;
+        const prev = el.value || (id === "chamada-turma" && currentChamadaContextKey ? currentChamadaContextKey.split("_")[0] : "");
         el.innerHTML = optionsOnly;
-        if ([...el.options].some(o => o.value === prev)) el.value = prev;
+        if (prev && [...el.options].some(o => o.value === prev)) el.value = prev;
       });
     }
 
@@ -3598,8 +3601,22 @@
       }, (err) => handleFirestoreError(err, "carregar aulas"));
 
       onSnapshot(collection(db, "gestao_itf_chamadas"), (snap) => {
-        state.chamadas = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        refreshAllViews();
+        const serverDocs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        if (lastSavedChamadaOverride) {
+          const ov = lastSavedChamadaOverride;
+          const srvMatch = serverDocs.find(c => c.id === ov.id);
+          if (srvMatch && JSON.stringify(srvMatch.registros || {}) === JSON.stringify(ov.registros || {})) {
+            lastSavedChamadaOverride = null;
+          } else {
+            const idx = serverDocs.findIndex(c => c.id === ov.id);
+            if (idx >= 0) serverDocs[idx] = ov;
+            else serverDocs.push(ov);
+          }
+        }
+        state.chamadas = serverDocs;
+        if (!currentChamadaDirty) {
+          refreshAllViews();
+        }
       }, (err) => handleFirestoreError(err, "carregar chamadas"));
 
       onSnapshot(collection(db, "gestao_itf_atividades"), (snap) => {
@@ -3608,162 +3625,77 @@
       }, (err) => handleFirestoreError(err, "carregar atividades"));
 
       onSnapshot(collection(db, "gestao_itf_pagamentos"), (snap) => {
-        const map = {};
-        snap.docs.forEach(d => { map[d.id] = d.data(); });
-        state.pagamentos = map;
+        const nextPags = {};
+        snap.docs.forEach(d => {
+          nextPags[d.id] = { id: d.id, ...d.data() };
+        });
+        state.pagamentos = nextPags;
         refreshAllViews();
       }, (err) => handleFirestoreError(err, "carregar pagamentos"));
 
       onSnapshot(collection(db, "gestao_itf_entradas"), (snap) => {
-        state.entradasAvulsas = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-          .sort((a, b) => (b.data || "").localeCompare(a.data || ""));
+        state.entradasAvulsas = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         refreshAllViews();
-      }, (err) => handleFirestoreError(err, "carregar entradas"));
+      }, (err) => handleFirestoreError(err, "carregar entradas avulsas"));
 
       onSnapshot(collection(db, "gestao_itf_saidas"), (snap) => {
-        state.saidas = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-          .sort((a, b) => (b.data || "").localeCompare(a.data || ""));
+        state.saidas = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         refreshAllViews();
       }, (err) => handleFirestoreError(err, "carregar saídas"));
     }
 
-    function initFirebase() {
+    async function initFirebase() {
+      try {
+        await signInAnonymously(auth);
+      } catch (e) {
+        console.warn("Firebase anonymous auth fallback:", e);
+      }
       startFirestoreListeners();
-      signInAnonymously(auth).catch((err) => {
-        console.warn("Anonymous auth opcional:", err?.code);
+    }
+
+    // ==================== HELPER FUNCTIONS (ALUNOS, FREQUÊNCIA, NOTAS & SALDO) ====================
+    function isAlunoAtivoEfetivo(aluno) {
+      if (!aluno) return false;
+      if (aluno.status === "inativo") return false;
+      const hasDesistiu = Object.values(state.pagamentos).some(
+        p => p.alunoId === aluno.id && p.status === "desistiu"
+      );
+      return !hasDesistiu;
+    }
+
+    function getAlunoAttendanceStats(alunoId, turmaId) {
+      const crit = getTurmaApprovalCriteria(turmaId);
+      const turmaChamadas = state.chamadas.filter(c => c.turmaId === turmaId);
+      let presentes = 0;
+      let justificadas = 0;
+      let faltas = 0;
+
+      turmaChamadas.forEach(ch => {
+        const reg = ch.registros?.[alunoId];
+        if (reg === "P") presentes++;
+        else if (reg === "J") justificadas++;
+        else if (reg === "F") faltas++;
       });
+
+      const total = presentes + justificadas + faltas;
+      const percent = total > 0 ? Math.round(((presentes + justificadas) / total) * 100) : 100;
+      const approved = percent >= crit.minApproval;
+      return { presentes, justificadas, faltas, total, percent, approved, crit };
     }
-
-    // ==================== CONFIGURAÇÕES (APROVAÇÃO & SALDO INICIAL) ====================
-    window.openApprovalModal = () => {
-      document.getElementById("input-approval-range").value = state.config.minApproval;
-      document.getElementById("input-approval-number").value = state.config.minApproval;
-      openModal("modal-approval");
-    };
-
-    window.saveApprovalConfig = async () => {
-      const val = Math.min(100, Math.max(1, Number(document.getElementById("input-approval-number").value || 75)));
-      try {
-        await setDoc(doc(db, "gestao_itf_config", "geral"), { minApproval: val }, { merge: true });
-        state.config.minApproval = val;
-        refreshAllViews();
-        closeModal("modal-approval");
-        showToast(`Critério de aprovação atualizado para ${val}%.`);
-      } catch (e) {
-        handleFirestoreError(e, "salvar critério");
-      }
-    };
-
-    window.openInitialBalanceModal = () => {
-      document.getElementById("input-initial-balance").value = state.config.initialBalance || 0;
-      openModal("modal-initial-balance");
-    };
-
-    window.saveInitialBalance = async () => {
-      const val = Number(document.getElementById("input-initial-balance").value || 0);
-      try {
-        await setDoc(doc(db, "gestao_itf_config", "geral"), { initialBalance: val }, { merge: true });
-        state.config.initialBalance = val;
-        refreshAllViews();
-        closeModal("modal-initial-balance");
-        showToast("Saldo inicial atualizado com sucesso!");
-      } catch (e) {
-        handleFirestoreError(e, "salvar saldo inicial");
-      }
-    };
-
-    function getCurrentTotalBalance() {
-      const totalEntradasMensalidades = Object.values(state.pagamentos)
-        .filter(p => p.status === "pago" || p.status === "parcial")
-        .reduce((a, b) => a + Number(b.valor || 0), 0);
-      const totalEntradasAvulsas = state.entradasAvulsas.reduce((a, b) => a + Number(b.valor || 0), 0);
-      const totalSaidas = state.saidas.reduce((a, b) => a + Number(b.valor || 0), 0);
-      return Number(state.config.initialBalance || 0) + totalEntradasMensalidades + totalEntradasAvulsas - totalSaidas;
-    }
-
-    window.openAdjustCurrentBalanceModal = () => {
-      const current = getCurrentTotalBalance();
-      document.getElementById("adjust-system-balance").textContent = formatBRL(current);
-      document.getElementById("input-adjust-target").value = current.toFixed(2);
-      document.getElementById("input-adjust-date").value = getTodayISO();
-      document.getElementById("input-adjust-reason").value = "";
-      updateAdjustBalancePreview();
-      openModal("modal-adjust-balance");
-    };
-
-    window.updateAdjustBalancePreview = () => {
-      const current = getCurrentTotalBalance();
-      const target = Number(document.getElementById("input-adjust-target")?.value || 0);
-      const diff = Number((target - current).toFixed(2));
-      const box = document.getElementById("adjust-diff-box");
-      const valEl = document.getElementById("adjust-diff-value");
-      if (!box || !valEl) return;
-
-      if (Math.abs(diff) < 0.005) {
-        box.className = "p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs flex items-center justify-between";
-        valEl.className = "font-mono font-extrabold text-slate-600";
-        valEl.textContent = "Sem alteração (R$ 0,00)";
-      } else if (diff > 0) {
-        box.className = "p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs flex items-center justify-between";
-        valEl.className = "font-mono font-extrabold text-emerald-700";
-        valEl.textContent = `+ ${formatBRL(diff)} (Entrada de Ajuste)`;
-      } else {
-        box.className = "p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs flex items-center justify-between";
-        valEl.className = "font-mono font-extrabold text-rose-700";
-        valEl.textContent = `- ${formatBRL(Math.abs(diff))} (Saída de Ajuste)`;
-      }
-    };
-
-    window.handleSaveAdjustBalance = async (e) => {
-      e.preventDefault();
-      const current = getCurrentTotalBalance();
-      const target = Number(document.getElementById("input-adjust-target").value || 0);
-      const diff = Number((target - current).toFixed(2));
-      const dataIso = document.getElementById("input-adjust-date").value || getTodayISO();
-      const reason = document.getElementById("input-adjust-reason").value.trim() || "Ajuste manual de saldo em caixa";
-
-      if (Math.abs(diff) < 0.005) {
-        closeModal("modal-adjust-balance");
-        showToast("O valor informado já é igual ao saldo atual.", "info");
-        return;
-      }
-
-      try {
-        if (diff > 0) {
-          await addDoc(collection(db, "gestao_itf_entradas"), {
-            descricao: `Ajuste de Saldo: ${reason}`,
-            valor: diff,
-            data: dataIso,
-            categoria: "Ajuste de Caixa",
-            forma: "Ajuste Manual"
-          });
-        } else {
-          await addDoc(collection(db, "gestao_itf_saidas"), {
-            descricao: `Ajuste de Saldo: ${reason}`,
-            valor: Math.abs(diff),
-            data: dataIso,
-            categoria: "Ajuste de Caixa",
-            comprovante: null
-          });
-        }
-        closeModal("modal-adjust-balance");
-        showToast(`Saldo atual ajustado para ${formatBRL(target)}!`);
-      } catch (err) {
-        handleFirestoreError(err, "ajustar saldo atual");
-      }
-    };
 
     function getAlunoGradeStats(alunoId, turmaId) {
       const crit = getTurmaApprovalCriteria(turmaId);
-      const items = state.atividades.filter(a => a.turmaId === turmaId && (a.modoAvaliacao || "nota") === "nota");
+      const turmaAtivs = state.atividades.filter(
+        a => a.turmaId === turmaId && (a.modoAvaliacao || "nota") === "nota"
+      );
       let sum = 0;
       let count = 0;
-      items.forEach(item => {
-        const raw = item.entregas?.[alunoId]?.nota;
+      turmaAtivs.forEach(a => {
+        const raw = a.entregas?.[alunoId]?.nota;
         if (raw !== undefined && raw !== null && String(raw).trim() !== "") {
-          const num = parseFloat(String(raw).replace(",", "."));
-          if (!Number.isNaN(num)) {
-            sum += num;
+          const val = Number(raw);
+          if (!Number.isNaN(val)) {
+            sum += val;
             count++;
           }
         }
@@ -3773,73 +3705,50 @@
       return { avg, count, passed, crit };
     }
 
-    function isAlunoDesistente(alunoId) {
-      return Object.values(state.pagamentos).some(
-        p => p.alunoId === alunoId && p.status === "desistiu"
-      );
-    }
-
-    function isAlunoAtivoEfetivo(aluno) {
-      if (!aluno) return false;
-      if (aluno.status === "inativo") return false;
-      if (isAlunoDesistente(aluno.id)) return false;
-      return true;
-    }
-
-    // ==================== CÁLCULO DE FREQUÊNCIA (JUSTIFICADO = PRESENTE) ====================
-    function getAlunoAttendanceStats(alunoId, turmaId) {
-      const crit = getTurmaApprovalCriteria(turmaId);
-      const chamadasTurma = state.chamadas.filter(c => c.turmaId === turmaId);
-      let presentes = 0, justificadas = 0, faltas = 0, total = 0;
-
-      chamadasTurma.forEach(ch => {
-        const st = ch.registros?.[alunoId];
-        if (st === "P") { presentes++; total++; }
-        else if (st === "J") { justificadas++; total++; }
-        else if (st === "F") { faltas++; total++; }
-      });
-
-      const effectivePresent = presentes + justificadas;
-      const percent = total > 0 ? Math.round((effectivePresent / total) * 100) : 100;
-      const approved = percent >= crit.minApproval;
-      return { presentes, justificadas, faltas, total, effectivePresent, percent, approved, minApproval: crit.minApproval };
+    function getCurrentTotalBalance() {
+      const totalPags = getPagamentoCashItems().reduce((acc, p) => acc + Number(p.valor || 0), 0);
+      const totalAvulsas = state.entradasAvulsas.reduce((acc, e) => acc + Number(e.valor || 0), 0);
+      const totalSaidas = state.saidas.reduce((acc, s) => acc + Number(s.valor || 0), 0);
+      return Number(state.config.initialBalance || 0) + totalPags + totalAvulsas - totalSaidas;
     }
 
     // ==================== TURMAS & ALUNOS ====================
     window.openTurmaModal = (turmaId = null) => {
       const t = turmaId ? state.turmas.find(x => x.id === turmaId) : null;
-      const crit = t ? getTurmaApprovalCriteria(t.id) : { minApproval: state.config.minApproval ?? 75, useGradeApproval: false, minGrade: 7 };
       document.getElementById("modal-turma-title").textContent = t ? "Editar Turma" : "Nova Turma";
       document.getElementById("turma-id").value = t ? t.id : "";
-      document.getElementById("turma-nome").value = t ? t.nome : "";
+      document.getElementById("turma-nome").value = t ? (t.nome || "") : "";
       document.getElementById("turma-horario").value = t ? (t.horario || "") : "";
-      document.getElementById("turma-mensalidade").value = t ? (t.mensalidade ?? 100) : "100.00";
+      document.getElementById("turma-mensalidade").value = t ? Number(t.mensalidade ?? 100).toFixed(2) : "100.00";
       document.getElementById("turma-professor").value = t ? (t.professor || "") : "";
-      document.getElementById("turma-min-approval").value = crit.minApproval;
-      document.getElementById("turma-use-grade").checked = crit.useGradeApproval;
-      const gradeInput = document.getElementById("turma-min-grade");
-      gradeInput.value = crit.minGrade.toFixed(1);
-      gradeInput.disabled = !crit.useGradeApproval;
+      document.getElementById("turma-min-approval").value = t ? Number(t.minApproval ?? 75) : 75;
+      const useGrade = Boolean(t?.useGradeApproval);
+      document.getElementById("turma-use-grade").checked = useGrade;
+      const minGradeEl = document.getElementById("turma-min-grade");
+      minGradeEl.disabled = !useGrade;
+      minGradeEl.value = Number(t?.minGrade ?? 7).toFixed(1);
       openModal("modal-turma");
     };
 
     window.handleSaveTurma = async (e) => {
       e.preventDefault();
       const id = document.getElementById("turma-id").value;
+      const useGradeApproval = document.getElementById("turma-use-grade").checked;
       const payload = {
         nome: document.getElementById("turma-nome").value.trim(),
         horario: document.getElementById("turma-horario").value.trim(),
         mensalidade: Number(document.getElementById("turma-mensalidade").value || 0),
         professor: document.getElementById("turma-professor").value.trim(),
         minApproval: Math.min(100, Math.max(1, Number(document.getElementById("turma-min-approval").value || 75))),
-        useGradeApproval: document.getElementById("turma-use-grade").checked,
-        minGrade: Math.max(0, Number(document.getElementById("turma-min-grade").value || 0))
+        useGradeApproval,
+        minGrade: Number(document.getElementById("turma-min-grade").value || 7)
       };
       try {
         if (id) {
           await updateDoc(doc(db, "gestao_itf_turmas", id), payload);
         } else {
-          await addDoc(collection(db, "gestao_itf_turmas"), payload);
+          const ref = await addDoc(collection(db, "gestao_itf_turmas"), payload);
+          selectedTurmaTabId = ref.id;
         }
         closeModal("modal-turma");
         showToast(id ? "Turma atualizada!" : "Turma criada com sucesso!");
@@ -3849,764 +3758,249 @@
     };
 
     window.deleteTurma = (id) => {
-      const turma = state.turmas.find(t => t.id === id);
-      const alunosDaTurma = state.alunos.filter(a => a.turmaId === id);
-      const qtdAlunos = alunosDaTurma.length;
-      const msg = qtdAlunos > 0
-        ? `Deseja remover a turma "${turma?.nome || ""}" e excluir permanentemente os ${qtdAlunos} ${qtdAlunos === 1 ? "aluno matriculado" : "alunos matriculados"} nela?`
-        : `Deseja remover a turma "${turma?.nome || ""}"?`;
-
-      openConfirmModal("Excluir Turma e Alunos", msg, async () => {
+      const t = state.turmas.find(x => x.id === id);
+      openConfirmModal("Excluir Turma", `Deseja excluir a turma "${t?.nome || ""}"?`, async () => {
         try {
-          const batch = writeBatch(db);
-          batch.delete(doc(db, "gestao_itf_turmas", id));
-          alunosDaTurma.forEach(a => batch.delete(doc(db, "gestao_itf_alunos", a.id)));
-          await batch.commit();
-
-          state.turmas = state.turmas.filter(t => t.id !== id);
-          state.alunos = state.alunos.filter(a => a.turmaId !== id);
-          if (selectedTurmaTabId === id) selectedTurmaTabId = null;
+          await deleteDoc(doc(db, "gestao_itf_turmas", id));
+          state.turmas = state.turmas.filter(x => x.id !== id);
+          if (selectedTurmaTabId === id) selectedTurmaTabId = state.turmas[0]?.id || null;
           refreshAllViews();
-          showToast(qtdAlunos > 0 ? `Turma e ${qtdAlunos} ${qtdAlunos === 1 ? "aluno excluído" : "alunos excluídos"}.` : "Turma excluída.");
-        } catch (e) {
-          handleFirestoreError(e, "excluir turma e alunos");
+          showToast("Turma excluída.");
+        } catch (err) {
+          handleFirestoreError(err, "excluir turma");
         }
       });
     };
 
-    window.selectTurmaTab = (tabId) => {
-      selectedTurmaTabId = tabId;
-      renderTurmasGrid();
-    };
-
-    function renderTurmasGrid() {
-      const grid = document.getElementById("turmas-grid");
-      if (!grid) return;
-      const query = (document.getElementById("alunos-search")?.value || "").toLowerCase().trim();
-
-      if (!state.turmas.length) {
-        grid.innerHTML = `<div class="text-center py-10 text-sm text-slate-400 border border-dashed border-slate-200 rounded-2xl">Nenhuma turma cadastrada. Clique em <strong>Nova Turma</strong> para começar.</div>`;
-        return;
-      }
-
-      const sortedTurmas = [...state.turmas].sort((a, b) => (a.nome || "").localeCompare(b.nome || ""));
-      const validTurmaIds = new Set(sortedTurmas.map(t => t.id));
-      const semTurma = state.alunos.filter(a => !validTurmaIds.has(a.turmaId));
-
-      const availableTabs = [
-        ...sortedTurmas.map(t => ({
-          id: t.id,
-          label: t.nome,
-          count: state.alunos.filter(a => a.turmaId === t.id).length,
-          matchCount: query
-            ? state.alunos.filter(a => a.turmaId === t.id && ((a.nome || "").toLowerCase().includes(query) || (a.telefone || "").toLowerCase().includes(query))).length
-            : state.alunos.filter(a => a.turmaId === t.id).length
-        })),
-        ...(semTurma.length ? [{
-          id: "__sem_turma__",
-          label: "Sem Turma",
-          count: semTurma.length,
-          matchCount: query
-            ? semTurma.filter(a => (a.nome || "").toLowerCase().includes(query) || (a.telefone || "").toLowerCase().includes(query)).length
-            : semTurma.length
-        }] : [])
-      ];
-
-      if (!selectedTurmaTabId || !availableTabs.some(tab => tab.id === selectedTurmaTabId)) {
-        selectedTurmaTabId = availableTabs[0].id;
-      }
-
-      if (query) {
-        const currentTab = availableTabs.find(tab => tab.id === selectedTurmaTabId);
-        if (currentTab && currentTab.matchCount === 0) {
-          const firstMatch = availableTabs.find(tab => tab.matchCount > 0);
-          if (firstMatch) selectedTurmaTabId = firstMatch.id;
-        }
-      }
-
-      const renderAlunoRows = (alunosList) => {
-        if (!alunosList.length) {
-          return `<tr><td colspan="6" class="py-8 text-center text-xs text-slate-400">Nenhum aluno ${query ? "encontrado para esta busca" : "matriculado nesta turma"}.</td></tr>`;
-        }
-
-        return alunosList.map(a => {
-          const st = getAlunoAttendanceStats(a.id, a.turmaId);
-          const gStats = getAlunoGradeStats(a.id, a.turmaId);
-          const waUrl = buildWhatsAppUrl(a.telefone);
-
-          const aulasTurma = state.aulasSemestre.filter(au => au.turmaId === a.turmaId);
-          const chamadasDates = new Set(state.chamadas.filter(c => c.turmaId === a.turmaId).map(c => c.data));
-          const totalPlanejadas = aulasTurma.length;
-          const todasAulasOcorreram = totalPlanejadas > 0
-            ? aulasTurma.every(au => chamadasDates.has(au.data))
-            : false;
-
-          const desistente = isAlunoDesistente(a.id);
-          const ativoEfetivo = isAlunoAtivoEfetivo(a);
-          const reprovadoFalta = st.total > 0 && !st.approved;
-          const reprovadoNota = gStats.crit.useGradeApproval && gStats.avg !== null && !gStats.passed;
-
-          let situacaoLabel = "Em curso";
-          let situacaoClass = "bg-sky-50 text-sky-700 border border-sky-200";
-
-          if (desistente) {
-            situacaoLabel = "Desistiu";
-            situacaoClass = "bg-rose-50 text-rose-700 border border-rose-200";
-          } else if (reprovadoFalta) {
-            situacaoLabel = "Reprovado (Falta)";
-            situacaoClass = "bg-rose-50 text-rose-700 border border-rose-200";
-          } else if (reprovadoNota) {
-            situacaoLabel = "Reprovado (Nota)";
-            situacaoClass = "bg-rose-50 text-rose-700 border border-rose-200";
-          } else if (todasAulasOcorreram) {
-            situacaoLabel = "Aprovado";
-            situacaoClass = "bg-emerald-50 text-emerald-700 border border-emerald-200";
-          }
-
-          return `
-            <tr class="hover:bg-slate-50/80 transition">
-              <td class="py-3 px-4">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="font-bold text-slate-900">${escapeHtml(a.nome)}</span>
-                  ${a.tipo === "avulso" ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200">Aula Avulsa${a.dataAvulsa ? " • " + formatDateBR(a.dataAvulsa) : ""}</span>` : ""}
-                </div>
-              </td>
-              <td class="py-3 px-4 font-mono font-semibold text-slate-700 whitespace-nowrap">${formatBRL(a.mensalidade)}</td>
-              <td class="py-3 px-4 text-center font-mono font-extrabold ${st.approved ? "text-emerald-700" : "text-rose-600"} whitespace-nowrap">${st.percent}%</td>
-              <td class="py-3 px-4 whitespace-nowrap">
-                <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${situacaoClass}">
-                  ${situacaoLabel}
-                </span>
-              </td>
-              <td class="py-3 px-4 whitespace-nowrap">
-                <span class="px-2.5 py-0.5 rounded-md text-[11px] font-semibold ${!ativoEfetivo ? "bg-slate-100 text-slate-500" : "bg-emerald-50/80 text-emerald-700"}">
-                  ${!ativoEfetivo ? "Inativo" : "Ativo"}
-                </span>
-              </td>
-              <td class="py-3 px-4 text-center whitespace-nowrap">
-                <div class="inline-flex items-center justify-center gap-1.5">
-                  ${waUrl ? `<a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="w-8 h-8 rounded-lg inline-flex items-center justify-center bg-emerald-50 text-emerald-600 hover:bg-emerald-600 hover:text-white border border-emerald-200/70 transition" title="Abrir WhatsApp"><i class="fa-brands fa-whatsapp text-sm"></i></a>` : ""}
-                  <button onclick="openAlunoModal('${a.id}')" class="w-8 h-8 rounded-lg inline-flex items-center justify-center bg-slate-50 text-slate-500 hover:bg-slate-200/70 hover:text-slate-800 border border-slate-200/70 transition" title="Editar"><i class="fa-solid fa-pen text-xs"></i></button>
-                  <button onclick="deleteAluno('${a.id}')" class="w-8 h-8 rounded-lg inline-flex items-center justify-center bg-rose-50/60 text-rose-500 hover:bg-rose-600 hover:text-white border border-rose-200/60 transition" title="Excluir"><i class="fa-solid fa-trash text-xs"></i></button>
-                </div>
-              </td>
-            </tr>
-          `;
-        }).join("");
-      };
-
-      const tabsBarHtml = `
-        <div class="flex items-center gap-2 overflow-x-auto pb-2 border-b border-slate-200/80">
-          ${availableTabs.map(tab => {
-            const isActive = tab.id === selectedTurmaTabId;
-            const badgeCount = query ? tab.matchCount : tab.count;
-            return `
-              <button type="button" onclick="selectTurmaTab('${tab.id}')" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition shrink-0 border ${
-                isActive
-                  ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
-                  : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200/80"
-              }">
-                <span>${escapeHtml(tab.label)}</span>
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${
-                  isActive ? "bg-white/20 text-white" : "bg-white text-slate-600 border border-slate-200/80"
-                }">${badgeCount}</span>
-              </button>
-            `;
-          }).join("")}
-        </div>
-      `;
-
-      if (selectedTurmaTabId === "__sem_turma__") {
-        const semTurmaFiltered = query
-          ? semTurma.filter(a => (a.nome || "").toLowerCase().includes(query) || (a.telefone || "").toLowerCase().includes(query))
-          : semTurma;
-
-        grid.innerHTML = `
-          ${tabsBarHtml}
-          <div class="rounded-2xl border border-amber-200/90 bg-white shadow-2xs">
-            <div class="rounded-t-2xl px-5 py-3.5 bg-amber-50/60 border-b border-amber-200/70 flex items-center justify-between">
-              <h4 class="font-extrabold text-amber-900 text-sm"><i class="fa-solid fa-circle-exclamation mr-1.5 text-amber-600"></i>Alunos sem Turma Vinculada (${semTurmaFiltered.length})</h4>
-            </div>
-            <div class="overflow-x-auto md:overflow-x-clip rounded-b-2xl">
-              <table class="w-full text-left border-collapse">
-                <thead class="sticky top-16 z-20 bg-slate-50 shadow-xs">
-                  <tr class="border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider bg-slate-50">
-                    <th class="py-2.5 px-4 bg-slate-50">Aluno</th>
-                    <th class="py-2.5 px-4 bg-slate-50">Mensalidade</th>
-                    <th class="py-2.5 px-4 text-center bg-slate-50">Frequência (P+J)</th>
-                    <th class="py-2.5 px-4 bg-slate-50">Situação</th>
-                    <th class="py-2.5 px-4 bg-slate-50">Status</th>
-                    <th class="py-2.5 px-4 text-center bg-slate-50">Ações</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100 text-sm">
-                  ${renderAlunoRows(semTurmaFiltered)}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        `;
-        return;
-      }
-
-      const activeTurma = sortedTurmas.find(t => t.id === selectedTurmaTabId) || sortedTurmas[0];
-      const activeCrit = getTurmaApprovalCriteria(activeTurma.id);
-      const allAlunosTurma = state.alunos
-        .filter(a => a.turmaId === activeTurma.id)
-        .sort((a, b) => (a.nome || "").localeCompare(b.nome || ""));
-      const activeCount = allAlunosTurma.filter(a => isAlunoAtivoEfetivo(a)).length;
-      const countAulas = state.aulasSemestre.filter(a => a.turmaId === activeTurma.id).length;
-
-      const filteredAlunos = query
-        ? allAlunosTurma.filter(a => (a.nome || "").toLowerCase().includes(query) || (a.telefone || "").toLowerCase().includes(query))
-        : allAlunosTurma;
-
-      grid.innerHTML = `
-        ${tabsBarHtml}
-        <div class="rounded-2xl border border-slate-200/90 bg-white shadow-2xs">
-          <!-- Cabeçalho da Turma Selecionada -->
-          <div class="rounded-t-2xl px-5 py-4 bg-slate-50/70 border-b border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div class="space-y-1 min-w-0">
-              <div class="flex flex-wrap items-center gap-2">
-                <h4 class="font-extrabold text-slate-900 text-base">${escapeHtml(activeTurma.nome)}</h4>
-                <span class="font-mono text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200/70">${formatBRL(activeTurma.mensalidade)}</span>
-                <span class="text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full">${activeCount} ${activeCount === 1 ? "aluno ativo" : "alunos ativos"} • ${countAulas} aulas</span>
-                <button type="button" onclick="openApprovalModal('${activeTurma.id}')" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 text-xs font-bold transition" title="Configurar critério de aprovação desta turma">
-                  <i class="fa-solid fa-award text-[10px]"></i>
-                  <span>Aprovação: ${activeCrit.minApproval}% freq.${activeCrit.useGradeApproval ? ` • Média ${activeCrit.minGrade.toFixed(1)}` : ""}</span>
-                </button>
-              </div>
-              <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
-                <span><i class="fa-regular fa-clock mr-1 text-emerald-600"></i>${escapeHtml(activeTurma.horario || "Horário não definido")}</span>
-                <span><i class="fa-solid fa-chalkboard-user mr-1 text-slate-400"></i>${escapeHtml(activeTurma.professor || "Instrutor não informado")}</span>
-              </div>
-            </div>
-
-            <div class="flex items-center gap-2 shrink-0">
-              <button onclick="openAlunoModal(null, '${activeTurma.id}')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition active:scale-[0.98]">
-                <i class="fa-solid fa-user-plus"></i>
-                <span>+ Aluno na Turma</span>
-              </button>
-              <button type="button" onclick="openImportAlunosModal('${activeTurma.id}')" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold transition active:scale-[0.98]" title="Importar lista de alunos via planilha">
-                <i class="fa-solid fa-file-import"></i>
-                <span class="hidden md:inline">Importar</span>
-              </button>
-              <button onclick="openTurmaModal('${activeTurma.id}')" class="w-8 h-8 rounded-xl border border-slate-200 bg-white text-slate-500 hover:text-emerald-600 hover:border-emerald-300 flex items-center justify-center transition" title="Editar Turma">
-                <i class="fa-solid fa-pen text-xs"></i>
-              </button>
-              <button onclick="deleteTurma('${activeTurma.id}')" class="w-8 h-8 rounded-xl border border-slate-200 bg-white text-slate-500 hover:text-rose-600 hover:border-rose-300 flex items-center justify-center transition" title="Excluir Turma">
-                <i class="fa-solid fa-trash text-xs"></i>
-              </button>
-            </div>
-          </div>
-
-          <!-- Lista de Alunos da Turma -->
-          <div class="overflow-x-auto md:overflow-x-clip rounded-b-2xl">
-            <table class="w-full text-left border-collapse">
-              <thead class="sticky top-16 z-20 bg-slate-50 shadow-xs">
-                <tr class="border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider bg-slate-50">
-                  <th class="py-2.5 px-4 bg-slate-50">Aluno</th>
-                  <th class="py-2.5 px-4 bg-slate-50">Mensalidade</th>
-                  <th class="py-2.5 px-4 text-center bg-slate-50">Frequência (P+J)</th>
-                  <th class="py-2.5 px-4 bg-slate-50">Situação</th>
-                  <th class="py-2.5 px-4 bg-slate-50">Status</th>
-                  <th class="py-2.5 px-4 text-center bg-slate-50">Ações</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-100 text-sm">
-                ${renderAlunoRows(filteredAlunos)}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      `;
-    }
-
-    window.autoFillAlunoMensalidade = () => {
+    window.toggleAlunoTipoFields = () => {
       const tipo = document.getElementById("aluno-tipo")?.value || "regular";
-      if (tipo === "avulso") return;
-      const turmaId = document.getElementById("aluno-turma").value;
-      const t = state.turmas.find(x => x.id === turmaId);
-      if (t) document.getElementById("aluno-mensalidade").value = Number(t.mensalidade || 0).toFixed(2);
+      const isAvulso = tipo === "avulso";
+      document.getElementById("aluno-data-avulsa-wrapper")?.classList.toggle("hidden", !isAvulso);
+      const lbl = document.getElementById("aluno-mensalidade-label");
+      if (lbl) lbl.textContent = isAvulso ? "Valor Aula Avulsa (R$)" : "Mensalidade (R$)";
+      if (isAvulso) populateAlunoAulasAvulsasSelect();
     };
 
-    function populateAlunoAulasAvulsasMenu(preferredDate = "") {
+    function populateAlunoAulasAvulsasSelect() {
       const turmaId = document.getElementById("aluno-turma")?.value;
       const sel = document.getElementById("aluno-aula-avulsa-select");
-      const customBox = document.getElementById("aluno-data-avulsa-custom-box");
-      const dateInput = document.getElementById("aluno-data-avulsa");
-      if (!sel || !dateInput) return;
-
-      const chamadasDates = new Set(state.chamadas.filter(c => c.turmaId === turmaId).map(c => c.data));
-      const allAulasTurma = state.aulasSemestre
+      if (!sel) return;
+      const aulas = state.aulasSemestre
         .filter(a => a.turmaId === turmaId)
         .sort((a, b) => (a.data || "").localeCompare(b.data || ""));
-
-      const aulasPlanejadas = allAulasTurma.filter(a => !chamadasDates.has(a.data) || a.data === preferredDate);
-      const listaExibida = aulasPlanejadas.length > 0 ? aulasPlanejadas : allAulasTurma;
-
-      const options = listaExibida.map((au) => {
-        const idxGlobal = allAulasTurma.findIndex(x => x.id === au.id) + 1;
-        const statusTag = chamadasDates.has(au.data) ? " [Realizada]" : " [Planejada]";
-        const label = `Aula #${String(idxGlobal).padStart(2, "0")} • ${formatDateBR(au.data)} (${getWeekdayName(au.data)})${au.horario ? " • " + au.horario : ""} — ${au.tema || "Aula Regular"}${statusTag}`;
-        return `<option value="${au.data}">${escapeHtml(label)}</option>`;
-      });
-      options.push(`<option value="__custom__">Outra data (informar manualmente)...</option>`);
-      sel.innerHTML = options.join("");
-
-      const targetDate = preferredDate || dateInput.value || getTodayISO();
-      if (listaExibida.some(a => a.data === targetDate)) {
-        sel.value = targetDate;
-        dateInput.value = targetDate;
-        customBox?.classList.add("hidden");
-      } else if (listaExibida.length > 0 && !preferredDate) {
-        sel.value = listaExibida[0].data;
-        dateInput.value = listaExibida[0].data;
-        customBox?.classList.add("hidden");
-      } else {
-        sel.value = "__custom__";
-        dateInput.value = targetDate;
-        customBox?.classList.remove("hidden");
-      }
+      sel.innerHTML = [
+        ...aulas.map((au, i) => `<option value="${au.data}">Aula #${String(i + 1).padStart(2, "0")} • ${formatDateBR(au.data)} — ${escapeHtml(au.tema || "Aula Regular")}</option>`),
+        `<option value="__custom__">Outra data personalizada...</option>`
+      ].join("");
+      onSelectAlunoAulaAvulsa();
     }
 
     window.onSelectAlunoAulaAvulsa = () => {
       const sel = document.getElementById("aluno-aula-avulsa-select");
       const customBox = document.getElementById("aluno-data-avulsa-custom-box");
-      const dateInput = document.getElementById("aluno-data-avulsa");
-      if (!sel || !dateInput) return;
-
+      const dateInp = document.getElementById("aluno-data-avulsa");
+      if (!sel || !customBox || !dateInp) return;
       if (sel.value === "__custom__") {
-        customBox?.classList.remove("hidden");
-        if (!dateInput.value) dateInput.value = getTodayISO();
+        customBox.classList.remove("hidden");
+        if (!dateInp.value) dateInp.value = getTodayISO();
       } else {
-        customBox?.classList.add("hidden");
-        dateInput.value = sel.value;
+        customBox.classList.add("hidden");
+        dateInp.value = sel.value;
       }
     };
 
     window.onAlunoTurmaChange = () => {
-      autoFillAlunoMensalidade();
-      const tipo = document.getElementById("aluno-tipo")?.value || "regular";
-      if (tipo === "avulso") {
-        populateAlunoAulasAvulsasMenu();
+      const turmaId = document.getElementById("aluno-turma")?.value;
+      const turma = state.turmas.find(t => t.id === turmaId);
+      const id = document.getElementById("aluno-id")?.value;
+      if (!id && turma) {
+        document.getElementById("aluno-mensalidade").value = Number(turma.mensalidade ?? 0).toFixed(2);
+      }
+      if (document.getElementById("aluno-tipo")?.value === "avulso") {
+        populateAlunoAulasAvulsasSelect();
       }
     };
 
-    window.toggleAlunoTipoFields = (preferredDate = "") => {
-      const tipo = document.getElementById("aluno-tipo")?.value || "regular";
-      const isAvulso = tipo === "avulso";
-      const dataWrapper = document.getElementById("aluno-data-avulsa-wrapper");
-      const dataInput = document.getElementById("aluno-data-avulsa");
-      const labelValor = document.getElementById("aluno-mensalidade-label");
-
-      if (dataWrapper) dataWrapper.classList.toggle("hidden", !isAvulso);
-      if (dataInput) {
-        dataInput.required = isAvulso;
-      }
-      if (labelValor) labelValor.textContent = isAvulso ? "Valor Aula Avulsa (R$)" : "Mensalidade (R$)";
-      if (isAvulso) {
-        populateAlunoAulasAvulsasMenu(preferredDate);
-      } else {
-        autoFillAlunoMensalidade();
-      }
-    };
-
-    window.openAlunoAvulsoChamadaModal = () => {
-      const turmaId = document.getElementById("chamada-turma")?.value;
-      const dataIso = document.getElementById("chamada-data")?.value || getTodayISO();
-      if (!turmaId) {
-        showToast("Selecione uma turma primeiro.", "info");
-        return;
-      }
-      openAlunoModal(null, turmaId, { tipo: "avulso", dataAvulsa: dataIso });
-    };
-
-    window.openAlunoModal = (alunoId = null, defaultTurmaId = null, preset = null) => {
+    window.openAlunoModal = (alunoId = null, defaultTurmaId = null) => {
       if (!state.turmas.length) {
-        showToast("Cadastre uma turma antes de matricular alunos.", "info");
+        showToast("Cadastre uma turma antes de adicionar alunos.", "info");
         return;
       }
-      const a = alunoId ? state.alunos.find(x => x.id === alunoId) : null;
-      const initialTipo = a ? (a.tipo || "regular") : (preset?.tipo || "regular");
-      const initialDate = a ? (a.dataAvulsa || "") : (preset?.dataAvulsa || "");
+      const al = alunoId ? state.alunos.find(x => x.id === alunoId) : null;
+      const turmaId = al ? al.turmaId : (defaultTurmaId || selectedTurmaTabId || state.turmas[0]?.id);
+      const turma = state.turmas.find(t => t.id === turmaId);
 
-      document.getElementById("modal-aluno-title").textContent = a
-        ? "Editar Aluno"
-        : (initialTipo === "avulso" ? "Cadastrar Aluno — Aula Avulsa" : "Cadastrar Aluno");
-      document.getElementById("aluno-id").value = a ? a.id : "";
-      document.getElementById("aluno-nome").value = a ? a.nome : "";
-      document.getElementById("aluno-turma").value = a ? a.turmaId : (defaultTurmaId || state.turmas[0].id);
-      document.getElementById("aluno-tipo").value = initialTipo;
-      document.getElementById("aluno-data-avulsa").value = initialDate || getTodayISO();
-      document.getElementById("aluno-telefone").value = a ? (a.telefone || "") : "";
-      document.getElementById("aluno-responsavel").value = a ? (a.responsavel || "") : "";
-      document.getElementById("aluno-status").value = a ? (a.status || "ativo") : "ativo";
-      toggleAlunoTipoFields(initialDate);
-      if (a) {
-        document.getElementById("aluno-mensalidade").value = Number(a.mensalidade || 0).toFixed(2);
-      } else if (initialTipo === "avulso") {
-        document.getElementById("aluno-mensalidade").value = "0.00";
-      } else {
-        autoFillAlunoMensalidade();
-      }
+      document.getElementById("modal-aluno-title").textContent = al ? "Editar Aluno" : "Cadastrar Aluno";
+      document.getElementById("aluno-id").value = al ? al.id : "";
+      document.getElementById("aluno-nome").value = al ? (al.nome || "") : "";
+      document.getElementById("aluno-turma").value = turmaId || "";
+      document.getElementById("aluno-tipo").value = al ? (al.tipo || "regular") : "regular";
+      document.getElementById("aluno-status").value = al ? (al.status || "ativo") : "ativo";
+      document.getElementById("aluno-telefone").value = al ? (al.telefone || "") : "";
+      document.getElementById("aluno-mensalidade").value = Number(al ? (al.mensalidade ?? 0) : (turma?.mensalidade ?? 100)).toFixed(2);
+      document.getElementById("aluno-responsavel").value = al ? (al.responsavel || "") : "";
+      document.getElementById("aluno-data-avulsa").value = al?.dataAvulsa || getTodayISO();
+      toggleAlunoTipoFields();
       openModal("modal-aluno");
     };
 
     window.handleSaveAluno = async (e) => {
       e.preventDefault();
       const id = document.getElementById("aluno-id").value;
-      const tipo = document.getElementById("aluno-tipo").value || "regular";
-      const dataAvulsa = tipo === "avulso" ? (document.getElementById("aluno-data-avulsa").value || getTodayISO()) : "";
-      const valor = Number(document.getElementById("aluno-mensalidade").value || 0);
-      const nome = document.getElementById("aluno-nome").value.trim();
-      const turmaId = document.getElementById("aluno-turma").value;
-
+      const tipo = document.getElementById("aluno-tipo").value;
       const payload = {
-        nome,
-        turmaId,
+        nome: document.getElementById("aluno-nome").value.trim(),
+        turmaId: document.getElementById("aluno-turma").value,
         tipo,
-        dataAvulsa,
+        dataAvulsa: tipo === "avulso" ? (document.getElementById("aluno-data-avulsa").value || getTodayISO()) : "",
+        status: document.getElementById("aluno-status").value,
         telefone: document.getElementById("aluno-telefone").value.trim(),
-        mensalidade: valor,
-        responsavel: document.getElementById("aluno-responsavel").value.trim(),
-        status: document.getElementById("aluno-status").value
+        mensalidade: Number(document.getElementById("aluno-mensalidade").value || 0),
+        responsavel: document.getElementById("aluno-responsavel").value.trim()
       };
       try {
         if (id) {
           await updateDoc(doc(db, "gestao_itf_alunos", id), payload);
         } else {
-          const ref = await addDoc(collection(db, "gestao_itf_alunos"), payload);
-          if (tipo === "avulso") {
-            const docIdChamada = `${turmaId}_${dataAvulsa}`;
-            const existingChamada = state.chamadas.find(c => c.id === docIdChamada);
-            const updatedRegistros = { ...(existingChamada?.registros || {}), [ref.id]: "P" };
-            await setDoc(doc(db, "gestao_itf_chamadas", docIdChamada), {
-              turmaId,
-              data: dataAvulsa,
-              registros: updatedRegistros
-            });
-            if (valor > 0) {
-              await addDoc(collection(db, "gestao_itf_entradas"), {
-                descricao: `Aula Avulsa — ${nome}`,
-                valor,
-                data: dataAvulsa,
-                categoria: "Matrícula / Taxa Avulsa",
-                forma: "PIX"
-              });
-            }
-          }
+          await addDoc(collection(db, "gestao_itf_alunos"), payload);
         }
         closeModal("modal-aluno");
-        showToast(
-          id
-            ? "Dados do aluno atualizados!"
-            : (tipo === "avulso" ? "Aluno avulso registrado na aula!" : "Aluno matriculado com sucesso!")
-        );
+        showToast(id ? "Aluno atualizado!" : "Aluno cadastrado com sucesso!");
       } catch (err) {
         handleFirestoreError(err, "salvar aluno");
       }
     };
 
     window.deleteAluno = (id) => {
-      openConfirmModal("Excluir Aluno", "Tem certeza que deseja excluir este aluno?", async () => {
+      const al = state.alunos.find(x => x.id === id);
+      openConfirmModal("Excluir Aluno", `Remover "${al?.nome || "este aluno"}" do cadastro?`, async () => {
         try {
           await deleteDoc(doc(db, "gestao_itf_alunos", id));
-          state.alunos = state.alunos.filter(a => a.id !== id);
+          state.alunos = state.alunos.filter(x => x.id !== id);
           refreshAllViews();
           showToast("Aluno excluído.");
-        } catch (e) {
-          handleFirestoreError(e, "excluir aluno");
+        } catch (err) {
+          handleFirestoreError(err, "excluir aluno");
         }
       });
     };
 
-    window.renderAlunosTable = () => {
+    window.selectTurmaTab = (turmaId) => {
+      selectedTurmaTabId = turmaId;
       renderTurmasGrid();
     };
 
-    // ==================== IMPORTAÇÃO DE PLANILHA DE ALUNOS ====================
-    let importedAlunosPreviewList = [];
+    window.renderTurmasGrid = () => {
+      const grid = document.getElementById("turmas-grid");
+      if (!grid) return;
+      const search = (document.getElementById("alunos-search")?.value || "").trim().toLowerCase();
+      const sortedTurmas = [...state.turmas].sort((a, b) => (a.nome || "").localeCompare(b.nome || ""));
 
-    window.downloadModeloPlanilhaAlunos = () => {
-      const csvLines = [
-        "Nome Completo;Telefone",
-        "Maria Clara Silva;(85) 99999-0001",
-        "João Pedro Oliveira;(85) 99999-0002"
-      ];
-      const csvContent = "\uFEFF" + csvLines.join("\r\n");
-      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "Modelo_Lista_Alunos_ITF.csv";
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      showToast("Planilha modelo baixada! Preencha Nome Completo e Telefone.");
-    };
-
-    window.openImportAlunosModal = (defaultTurmaId = null) => {
-      if (!state.turmas.length) {
-        showToast("Cadastre uma turma antes de importar alunos.", "info");
+      if (!sortedTurmas.length) {
+        grid.innerHTML = `<div class="text-center py-12 text-slate-400">Nenhuma turma cadastrada. Clique em <strong>Nova Turma</strong> para começar.</div>`;
         return;
       }
-      importedAlunosPreviewList = [];
-      const turmaSel = document.getElementById("import-alunos-turma");
-      const targetId = defaultTurmaId || (selectedTurmaTabId && selectedTurmaTabId !== "__sem_turma__" ? selectedTurmaTabId : state.turmas[0].id);
-      if (turmaSel && [...turmaSel.options].some(o => o.value === targetId)) {
-        turmaSel.value = targetId;
-      }
-      const fileInp = document.getElementById("import-alunos-file");
-      if (fileInp) fileInp.value = "";
-      document.getElementById("import-alunos-file-label").textContent = "Clique para escolher a planilha de alunos";
-      document.getElementById("import-alunos-preview-wrapper").classList.add("hidden");
-      document.getElementById("btn-confirm-import-alunos").disabled = true;
-      openModal("modal-import-alunos");
-    };
 
-    function parseImportedAlunosRows(rows) {
-      if (!Array.isArray(rows) || !rows.length) return [];
-      const normalize = (s) => String(s || "")
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .toLowerCase()
-        .trim();
-
-      let startIdx = 0;
-      let nomeCol = 0;
-      let telCol = 1;
-
-      const firstRow = rows[0].map(c => normalize(c));
-      const foundNomeIdx = firstRow.findIndex(c => c.includes("nome") || c.includes("aluno"));
-      const foundTelIdx = firstRow.findIndex(c => c.includes("tel") || c.includes("whats") || c.includes("cel") || c.includes("fone"));
-
-      if (foundNomeIdx !== -1 || foundTelIdx !== -1) {
-        startIdx = 1;
-        if (foundNomeIdx !== -1) nomeCol = foundNomeIdx;
-        if (foundTelIdx !== -1) telCol = foundTelIdx;
+      if (!selectedTurmaTabId || !sortedTurmas.some(t => t.id === selectedTurmaTabId)) {
+        selectedTurmaTabId = sortedTurmas[0].id;
       }
 
-      const parsed = [];
-      for (let i = startIdx; i < rows.length; i++) {
-        const row = rows[i] || [];
-        const nome = String(row[nomeCol] ?? "").trim();
-        const telefone = String(row[telCol] ?? "").trim();
-        if (!nome) continue;
-        parsed.push({ nome, telefone });
-      }
-      return parsed;
-    }
+      const tabsHtml = `
+        <div class="flex flex-wrap items-center gap-2 border-b border-slate-200/80 pb-3">
+          ${sortedTurmas.map(t => {
+            const countAtivos = state.alunos.filter(a => a.turmaId === t.id && isAlunoAtivoEfetivo(a)).length;
+            const active = t.id === selectedTurmaTabId;
+            return `
+              <button type="button" onclick="selectTurmaTab('${t.id}')" class="px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 ${active ? "bg-obsidian-900 text-white shadow-xs" : "bg-slate-100 hover:bg-slate-200/70 text-slate-700"}">
+                <span>${escapeHtml(t.nome)}</span>
+                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono ${active ? "bg-emerald-500 text-obsidian-950" : "bg-white text-slate-600"}">${countAtivos}</span>
+              </button>
+            `;
+          }).join("")}
+        </div>
+      `;
 
-    window.handleImportAlunosFileChange = (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      document.getElementById("import-alunos-file-label").textContent = file.name;
+      const turma = sortedTurmas.find(t => t.id === selectedTurmaTabId);
+      const crit = getTurmaApprovalCriteria(turma.id);
+      const alunosTurma = state.alunos
+        .filter(a => a.turmaId === turma.id && (!search || (a.nome || "").toLowerCase().includes(search)))
+        .sort((a, b) => (a.nome || "").localeCompare(b.nome || ""));
 
-      const renderPreview = (list) => {
-        importedAlunosPreviewList = list;
-        const wrap = document.getElementById("import-alunos-preview-wrapper");
-        const tbody = document.getElementById("import-alunos-preview-tbody");
-        const badge = document.getElementById("import-alunos-count-badge");
-        const btn = document.getElementById("btn-confirm-import-alunos");
-
-        if (!list.length) {
-          wrap.classList.add("hidden");
-          btn.disabled = true;
-          showToast("Nenhum aluno válido encontrado na planilha. Verifique as colunas Nome Completo e Telefone.", "error");
-          return;
-        }
-
-        badge.textContent = `${list.length} ${list.length === 1 ? "aluno" : "alunos"}`;
-        tbody.innerHTML = list.map((item, idx) => `
-          <tr>
-            <td class="py-2 px-3 text-center font-mono text-slate-400">${idx + 1}</td>
-            <td class="py-2 px-3 font-bold text-slate-800">${escapeHtml(item.nome)}</td>
-            <td class="py-2 px-3 font-mono text-slate-600">${escapeHtml(item.telefone || "-")}</td>
+      const rowsHtml = alunosTurma.length ? alunosTurma.map(al => {
+        const ativo = isAlunoAtivoEfetivo(al);
+        const att = getAlunoAttendanceStats(al.id, turma.id);
+        const waUrl = buildWhatsAppUrl(al.telefone);
+        return `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="py-3 px-4">
+              <div class="font-bold text-slate-900">${escapeHtml(al.nome)}</div>
+              ${al.responsavel ? `<div class="text-[11px] text-slate-400">Resp: ${escapeHtml(al.responsavel)}</div>` : ""}
+            </td>
+            <td class="py-3 px-4 text-xs text-slate-600">
+              ${al.telefone ? `<a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 text-emerald-700 hover:underline font-medium"><i class="fa-brands fa-whatsapp"></i>${escapeHtml(al.telefone)}</a>` : "—"}
+            </td>
+            <td class="py-3 px-4 text-center font-mono text-xs font-bold ${att.approved ? "text-emerald-700" : "text-rose-600"}">${att.percent}%</td>
+            <td class="py-3 px-4 text-center font-mono text-xs font-bold text-slate-700">${formatBRL(al.mensalidade)}</td>
+            <td class="py-3 px-4 text-center">
+              <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${ativo ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-slate-100 text-slate-600 border border-slate-200"}">
+                ${ativo ? "Ativo" : (al.status === "inativo" ? "Trancado" : "Inativo")}
+              </span>
+            </td>
+            <td class="py-3 px-4 text-right space-x-1">
+              <button onclick="openAlunoModal('${al.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50" title="Editar"><i class="fa-solid fa-pen text-xs"></i></button>
+              <button onclick="deleteAluno('${al.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Excluir"><i class="fa-solid fa-trash text-xs"></i></button>
+            </td>
           </tr>
-        `).join("");
-        wrap.classList.remove("hidden");
-        btn.disabled = false;
-      };
+        `;
+      }).join("") : `<tr><td colspan="6" class="py-8 text-center text-slate-400">Nenhum aluno encontrado nesta turma.</td></tr>`;
 
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        try {
-          const buffer = ev.target.result;
-          const bytes = new Uint8Array(buffer);
-          const isCsv = /\.csv$/i.test(file.name) || file.type === "text/csv";
-
-          if (isCsv) {
-            let text = "";
-            try {
-              text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-            } catch (_) {
-              text = new TextDecoder("windows-1252").decode(bytes);
-            }
-            text = text.replace(/^\uFEFF/, "");
-
-            if (window.XLSX) {
-              const wb = window.XLSX.read(text, { type: "string" });
-              const firstSheet = wb.Sheets[wb.SheetNames[0]];
-              const rows = window.XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: "" });
-              renderPreview(parseImportedAlunosRows(rows));
-            } else {
-              const sep = text.includes(";") ? ";" : ",";
-              const rows = text.split(/\r?\n/).map(line => line.split(sep).map(c => c.replace(/^"|"$/g, "").trim()));
-              renderPreview(parseImportedAlunosRows(rows));
-            }
-          } else if (window.XLSX) {
-            const wb = window.XLSX.read(bytes, { type: "array", codepage: 65001 });
-            const firstSheet = wb.Sheets[wb.SheetNames[0]];
-            const rows = window.XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: "" });
-            renderPreview(parseImportedAlunosRows(rows));
-          } else {
-            showToast("Formato não suportado sem leitor Excel. Salve como .csv.", "error");
-          }
-        } catch (err) {
-          console.error(err);
-          showToast("Não foi possível ler a planilha. Utilize o modelo padrão (.csv ou .xlsx).", "error");
-        }
-      };
-      reader.readAsArrayBuffer(file);
-    };
-
-    window.handleConfirmImportAlunos = async () => {
-      const turmaId = document.getElementById("import-alunos-turma")?.value;
-      const turma = state.turmas.find(t => t.id === turmaId);
-      if (!turma) {
-        showToast("Selecione uma turma válida.", "error");
-        return;
-      }
-      if (!importedAlunosPreviewList.length) {
-        showToast("Nenhum aluno carregado para importar.", "error");
-        return;
-      }
-
-      const btn = document.getElementById("btn-confirm-import-alunos");
-      btn.disabled = true;
-
-      try {
-        const mensalidadePadrao = Number(turma.mensalidade || 0);
-        const chunkSize = 400;
-        for (let i = 0; i < importedAlunosPreviewList.length; i += chunkSize) {
-          const batch = writeBatch(db);
-          const slice = importedAlunosPreviewList.slice(i, i + chunkSize);
-          slice.forEach(item => {
-            const ref = doc(collection(db, "gestao_itf_alunos"));
-            batch.set(ref, {
-              nome: item.nome,
-              turmaId: turma.id,
-              tipo: "regular",
-              dataAvulsa: "",
-              telefone: item.telefone || "",
-              mensalidade: mensalidadePadrao,
-              responsavel: "",
-              status: "ativo"
-            });
-          });
-          await batch.commit();
-        }
-
-        const totalImported = importedAlunosPreviewList.length;
-        importedAlunosPreviewList = [];
-        selectedTurmaTabId = turma.id;
-        closeModal("modal-import-alunos");
-        showToast(`${totalImported} ${totalImported === 1 ? "aluno importado" : "alunos importados"} para ${turma.nome}!`);
-      } catch (err) {
-        btn.disabled = false;
-        handleFirestoreError(err, "importar planilha de alunos");
-      }
+      grid.innerHTML = `
+        ${tabsHtml}
+        <div class="rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h4 class="font-extrabold text-slate-900 text-base">${escapeHtml(turma.nome)}</h4>
+            <p class="text-xs text-slate-500 mt-0.5">${escapeHtml(turma.horario || "Horário não informado")} • Prof. ${escapeHtml(turma.professor || "-")} • Freq. Mín: <strong>${crit.minApproval}%</strong></p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="openApprovalModal('${turma.id}')" class="px-3 py-1.5 rounded-xl bg-white hover:bg-amber-50 text-slate-700 border border-slate-200 text-xs font-bold transition"><i class="fa-solid fa-award text-gold-500 mr-1"></i> Critérios</button>
+            <button onclick="openTurmaModal('${turma.id}')" class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold transition"><i class="fa-solid fa-pen mr-1"></i> Editar Turma</button>
+            <button onclick="deleteTurma('${turma.id}')" class="px-3 py-1.5 rounded-xl bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 text-xs font-bold transition"><i class="fa-solid fa-trash"></i></button>
+            <button onclick="openAlunoModal(null, '${turma.id}')" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition"><i class="fa-solid fa-user-plus mr-1"></i> Novo Aluno</button>
+          </div>
+        </div>
+        <div class="overflow-x-auto rounded-xl border border-slate-200/80">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider bg-slate-50/90">
+                <th class="py-3 px-4">Aluno</th>
+                <th class="py-3 px-4">Contato</th>
+                <th class="py-3 px-4 text-center">Frequência</th>
+                <th class="py-3 px-4 text-center">Mensalidade</th>
+                <th class="py-3 px-4 text-center">Situação</th>
+                <th class="py-3 px-4 text-right">Ações</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 bg-white">${rowsHtml}</tbody>
+          </table>
+        </div>
+      `;
     };
 
     // ==================== AULAS DO SEMESTRE ====================
-    window.openBulkAulasModal = () => {
-      if (!state.turmas.length) {
-        showToast("Cadastre uma turma primeiro.", "info");
-        return;
-      }
-      const filterTurma = document.getElementById("aulas-filter-turma")?.value;
-      if (filterTurma) document.getElementById("bulk-aula-turma").value = filterTurma;
-      const today = getTodayISO();
-      document.getElementById("bulk-aula-inicio").value = today;
-      const in4Months = new Date();
-      in4Months.setMonth(in4Months.getMonth() + 4);
-      document.getElementById("bulk-aula-fim").value = in4Months.toISOString().split("T")[0];
-      openModal("modal-bulk-aulas");
-    };
-
-    window.handleGenerateBulkAulas = async (e) => {
-      e.preventDefault();
-      const turmaId = document.getElementById("bulk-aula-turma").value;
-      const inicio = document.getElementById("bulk-aula-inicio").value;
-      const fim = document.getElementById("bulk-aula-fim").value;
-      const horario = document.getElementById("bulk-aula-horario").value.trim();
-      const prefixo = document.getElementById("bulk-aula-prefixo").value.trim() || "Aula Regular";
-      const weekdays = [...document.querySelectorAll('input[name="bulk-weekday"]:checked')].map(cb => Number(cb.value));
-
-      if (!weekdays.length) {
-        showToast("Selecione pelo menos um dia da semana.", "error");
-        return;
-      }
-      if (inicio > fim) {
-        showToast("A data inicial deve ser anterior à data final.", "error");
-        return;
-      }
-
-      const [y1, m1, d1] = inicio.split("-").map(Number);
-      const [y2, m2, d2] = fim.split("-").map(Number);
-      const startDt = new Date(y1, m1 - 1, d1);
-      const endDt = new Date(y2, m2 - 1, d2);
-
-      const existingDates = new Set(state.aulasSemestre.filter(a => a.turmaId === turmaId).map(a => a.data));
-      const newDates = [];
-      for (let cur = new Date(startDt); cur <= endDt; cur.setDate(cur.getDate() + 1)) {
-        if (weekdays.includes(cur.getDay())) {
-          const iso = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, "0")}-${String(cur.getDate()).padStart(2, "0")}`;
-          if (!existingDates.has(iso)) newDates.push(iso);
-        }
-      }
-
-      if (!newDates.length) {
-        showToast("Nenhuma nova data encontrada para os dias selecionados.", "info");
-        return;
-      }
-
-      try {
-        const batch = writeBatch(db);
-        newDates.forEach((iso, idx) => {
-          const ref = doc(collection(db, "gestao_itf_aulas_semestre"));
-          batch.set(ref, {
-            turmaId,
-            data: iso,
-            horario,
-            tema: `${prefixo} #${existingDates.size + idx + 1}`
-          });
-        });
-        await batch.commit();
-        closeModal("modal-bulk-aulas");
-        showToast(`${newDates.length} aulas geradas no cronograma!`);
-      } catch (err) {
-        handleFirestoreError(err, "gerar cronograma");
-      }
-    };
-
     window.openSingleAulaModal = (aulaId = null) => {
       if (!state.turmas.length) {
         showToast("Cadastre uma turma primeiro.", "info");
         return;
       }
       const au = aulaId ? state.aulasSemestre.find(x => x.id === aulaId) : null;
-      document.getElementById("modal-single-aula-title").textContent = au ? "Editar Aula" : "Cadastrar Aula Avulsa";
+      const defaultTurma = document.getElementById("aulas-filter-turma")?.value || state.turmas[0]?.id;
+      const turma = state.turmas.find(t => t.id === (au?.turmaId || defaultTurma));
+      document.getElementById("modal-single-aula-title").textContent = au ? "Editar Aula" : "Cadastrar Aula";
       document.getElementById("single-aula-id").value = au ? au.id : "";
-      const filterTurma = document.getElementById("aulas-filter-turma")?.value;
-      const targetTurmaId = au ? au.turmaId : (filterTurma || state.turmas[0].id);
-      const turmaObj = state.turmas.find(t => t.id === targetTurmaId);
-      document.getElementById("single-aula-turma").value = targetTurmaId;
+      document.getElementById("single-aula-turma").value = au ? au.turmaId : (defaultTurma || "");
       document.getElementById("single-aula-data").value = au ? au.data : getTodayISO();
-      document.getElementById("single-aula-horario").value = au ? (au.horario || "") : (turmaObj?.horario || "");
-      document.getElementById("single-aula-professor").value = au ? (au.professor || turmaObj?.professor || "") : (turmaObj?.professor || "");
+      document.getElementById("single-aula-horario").value = au ? (au.horario || "") : (turma?.horario || "");
+      document.getElementById("single-aula-professor").value = au ? (au.professor || "") : (turma?.professor || "Instrutor ITF");
       document.getElementById("single-aula-tema").value = au ? (au.tema || "") : "";
       openModal("modal-single-aula");
     };
@@ -4622,8 +4016,11 @@
         tema: document.getElementById("single-aula-tema").value.trim()
       };
       try {
-        if (id) await updateDoc(doc(db, "gestao_itf_aulas_semestre", id), payload);
-        else await addDoc(collection(db, "gestao_itf_aulas_semestre"), payload);
+        if (id) {
+          await updateDoc(doc(db, "gestao_itf_aulas_semestre", id), payload);
+        } else {
+          await addDoc(collection(db, "gestao_itf_aulas_semestre"), payload);
+        }
         closeModal("modal-single-aula");
         showToast(id ? "Aula atualizada!" : "Aula adicionada ao cronograma!");
       } catch (err) {
@@ -4631,13 +4028,86 @@
       }
     };
 
-    window.deleteSingleAula = (id) => {
-      openConfirmModal("Excluir Aula", "Remover esta aula do cronograma do semestre?", async () => {
+    window.openBulkAulasModal = () => {
+      if (!state.turmas.length) {
+        showToast("Cadastre uma turma primeiro.", "info");
+        return;
+      }
+      const curTurma = document.getElementById("aulas-filter-turma")?.value || state.turmas[0]?.id;
+      const turma = state.turmas.find(t => t.id === curTurma);
+      document.getElementById("bulk-aula-turma").value = curTurma || "";
+      document.getElementById("bulk-aula-inicio").value = getTodayISO();
+      document.getElementById("bulk-aula-fim").value = "";
+      document.getElementById("bulk-aula-horario").value = turma?.horario || "";
+      document.getElementById("bulk-aula-prefixo").value = "Aula Regular";
+      openModal("modal-bulk-aulas");
+    };
+
+    window.handleGenerateBulkAulas = async (e) => {
+      e.preventDefault();
+      const turmaId = document.getElementById("bulk-aula-turma").value;
+      const inicio = document.getElementById("bulk-aula-inicio").value;
+      const fim = document.getElementById("bulk-aula-fim").value;
+      const horario = document.getElementById("bulk-aula-horario").value.trim();
+      const prefixo = document.getElementById("bulk-aula-prefixo").value.trim() || "Aula Regular";
+      const weekdays = new Set([...document.querySelectorAll('input[name="bulk-weekday"]:checked')].map(cb => Number(cb.value)));
+
+      if (!weekdays.size) {
+        showToast("Selecione pelo menos um dia da semana.", "error");
+        return;
+      }
+      if (inicio > fim) {
+        showToast("A data inicial deve ser anterior à data final.", "error");
+        return;
+      }
+
+      const [sy, sm, sd] = inicio.split("-").map(Number);
+      const [ey, em, ed] = fim.split("-").map(Number);
+      const cur = new Date(sy, sm - 1, sd);
+      const end = new Date(ey, em - 1, ed);
+      const turma = state.turmas.find(t => t.id === turmaId);
+      const datesToCreate = [];
+
+      while (cur <= end) {
+        if (weekdays.has(cur.getDay())) {
+          const iso = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, "0")}-${String(cur.getDate()).padStart(2, "0")}`;
+          datesToCreate.push(iso);
+        }
+        cur.setDate(cur.getDate() + 1);
+      }
+
+      if (!datesToCreate.length) {
+        showToast("Nenhuma aula encontrada nesse intervalo para os dias escolhidos.", "info");
+        return;
+      }
+
+      try {
+        const batch = writeBatch(db);
+        datesToCreate.forEach((iso, idx) => {
+          const ref = doc(collection(db, "gestao_itf_aulas_semestre"));
+          batch.set(ref, {
+            turmaId,
+            data: iso,
+            horario,
+            professor: turma?.professor || "Instrutor ITF",
+            tema: `${prefixo} #${String(idx + 1).padStart(2, "0")}`
+          });
+        });
+        await batch.commit();
+        closeModal("modal-bulk-aulas");
+        showToast(`${datesToCreate.length} aulas geradas no cronograma!`);
+      } catch (err) {
+        handleFirestoreError(err, "gerar cronograma");
+      }
+    };
+
+    window.deleteAulaSemestre = (id) => {
+      openConfirmModal("Excluir Aula", "Remover esta aula do cronograma?", async () => {
         try {
           await deleteDoc(doc(db, "gestao_itf_aulas_semestre", id));
-          state.aulasSemestre = state.aulasSemestre.filter(a => a.id !== id);
+          state.aulasSemestre = state.aulasSemestre.filter(x => x.id !== id);
           refreshAllViews();
-          showToast("Aula removida.");
+          showToast("Aula excluída.");
         } catch (err) {
           handleFirestoreError(err, "excluir aula");
         }
@@ -4646,16 +4116,13 @@
 
     window.deleteAllAulasTurma = () => {
       const turmaId = document.getElementById("aulas-filter-turma")?.value;
-      if (!turmaId) return;
-      const aulas = state.aulasSemestre.filter(a => a.turmaId === turmaId);
-      if (!aulas.length) return;
-      openConfirmModal("Limpar Cronograma", `Excluir todas as ${aulas.length} aulas planejadas desta turma?`, async () => {
+      const aulasTurma = state.aulasSemestre.filter(a => a.turmaId === turmaId);
+      if (!aulasTurma.length) return;
+      openConfirmModal("Limpar Cronograma", `Remover todas as ${aulasTurma.length} aulas planejadas desta turma?`, async () => {
         try {
           const batch = writeBatch(db);
-          aulas.forEach(a => batch.delete(doc(db, "gestao_itf_aulas_semestre", a.id)));
+          aulasTurma.forEach(a => batch.delete(doc(db, "gestao_itf_aulas_semestre", a.id)));
           await batch.commit();
-          state.aulasSemestre = state.aulasSemestre.filter(a => a.turmaId !== turmaId);
-          refreshAllViews();
           showToast("Cronograma da turma limpo.");
         } catch (err) {
           handleFirestoreError(err, "limpar cronograma");
@@ -4663,87 +4130,236 @@
       });
     };
 
-    window.goToChamadaForDate = (turmaId, dataIso) => {
+    window.irParaChamadaDaAula = (turmaId, dataIso) => {
+      const turmaSel = document.getElementById("chamada-turma");
+      const dataInp = document.getElementById("chamada-data");
+      if (turmaSel) turmaSel.value = turmaId;
+      if (dataInp) dataInp.value = dataIso;
       switchTab("chamada");
-      const tSel = document.getElementById("chamada-turma");
-      const dInp = document.getElementById("chamada-data");
-      if (tSel) tSel.value = turmaId;
-      if (dInp) dInp.value = dataIso;
-      loadChamadaView();
     };
 
     window.renderAulasSemestre = () => {
-      const tbody = document.getElementById("aulas-semestre-tbody");
-      if (!tbody) return;
       const turmaId = document.getElementById("aulas-filter-turma")?.value;
       const statusFilter = document.getElementById("aulas-filter-status")?.value || "all";
+      const tbody = document.getElementById("aulas-semestre-tbody");
+      if (!tbody) return;
 
       const aulasTurma = state.aulasSemestre
         .filter(a => a.turmaId === turmaId)
         .sort((a, b) => (a.data || "").localeCompare(b.data || ""));
-      const turmaObj = state.turmas.find(t => t.id === turmaId);
 
-      const chamadasDates = new Set(state.chamadas.filter(c => c.turmaId === turmaId).map(c => c.data));
-      const total = aulasTurma.length;
-      const realizadas = aulasTurma.filter(a => chamadasDates.has(a.data)).length;
-      const restantes = Math.max(0, total - realizadas);
+      const chamadasSet = new Set(state.chamadas.filter(c => c.turmaId === turmaId).map(c => c.data));
+      const realizadas = aulasTurma.filter(a => chamadasSet.has(a.data)).length;
+      document.getElementById("aulas-stat-total").textContent = `${aulasTurma.length} aulas`;
+      document.getElementById("aulas-stat-realizadas").textContent = `${realizadas} aulas`;
+      document.getElementById("aulas-stat-restantes").textContent = `${Math.max(0, aulasTurma.length - realizadas)} aulas`;
+      document.getElementById("btn-clear-turma-aulas")?.classList.toggle("hidden", aulasTurma.length === 0);
 
-      document.getElementById("aulas-stat-total").textContent = `${total} ${total === 1 ? "aula" : "aulas"}`;
-      document.getElementById("aulas-stat-realizadas").textContent = `${realizadas} ${realizadas === 1 ? "aula" : "aulas"}`;
-      document.getElementById("aulas-stat-restantes").textContent = `${restantes} ${restantes === 1 ? "aula" : "aulas"}`;
-      document.getElementById("btn-clear-turma-aulas")?.classList.toggle("hidden", total === 0);
+      const filtered = aulasTurma.filter(a => {
+        const done = chamadasSet.has(a.data);
+        if (statusFilter === "realizada") return done;
+        if (statusFilter === "planejada") return !done;
+        return true;
+      });
 
-      let list = aulasTurma.map((a, idx) => ({ ...a, num: idx + 1, realizada: chamadasDates.has(a.data) }));
-      if (statusFilter === "realizada") list = list.filter(a => a.realizada);
-      if (statusFilter === "planejada") list = list.filter(a => !a.realizada);
-
-      if (!list.length) {
-        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400">Nenhuma aula encontrada para esta turma.</td></tr>`;
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400">Nenhuma aula encontrada para este filtro.</td></tr>`;
         return;
       }
 
-      tbody.innerHTML = list.map(a => {
-        const profNome = (a.professor || turmaObj?.professor || "").trim();
+      tbody.innerHTML = filtered.map((au, idx) => {
+        const done = chamadasSet.has(au.data);
         return `
-        <tr class="hover:bg-slate-50/80 transition">
-          <td class="py-3 px-4 text-center font-mono font-bold text-slate-500">${String(a.num).padStart(2, "0")}</td>
-          <td class="py-3 px-4 whitespace-nowrap">
-            <span class="font-mono font-bold text-slate-900">${formatDateBR(a.data)}</span>
-            <span class="block text-[11px] text-slate-400">${getWeekdayName(a.data)}</span>
-          </td>
-          <td class="py-3 px-4 text-xs font-medium text-slate-600">${escapeHtml(a.horario || "-")}</td>
-          <td class="py-3 px-4">
-            <span class="font-semibold text-slate-800 block">${escapeHtml(a.tema || "Aula Regular")}</span>
-            ${profNome ? `<span class="block text-xs text-slate-500 mt-0.5"><i class="fa-solid fa-chalkboard-user mr-1 text-emerald-600"></i>${escapeHtml(profNome)}</span>` : ""}
-          </td>
-          <td class="py-3 px-4 whitespace-nowrap">
-            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${a.realizada ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-amber-50 text-amber-800 border border-amber-200"}">
-              ${a.realizada ? "Realizada" : "Planejada"}
-            </span>
-          </td>
-          <td class="py-3 px-4 text-right whitespace-nowrap space-x-1">
-            <button onclick="goToChamadaForDate('${a.turmaId}', '${a.data}')" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white text-xs font-bold transition" title="Abrir Chamada">
-              <i class="fa-solid fa-clipboard-check mr-1"></i>Chamada
-            </button>
-            <button onclick="openSingleAulaModal('${a.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100" title="Editar"><i class="fa-solid fa-pen text-xs"></i></button>
-            <button onclick="deleteSingleAula('${a.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Excluir"><i class="fa-solid fa-trash text-xs"></i></button>
-          </td>
-        </tr>
-      `;
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="py-3 px-4 text-center font-mono text-xs font-bold text-slate-500">${String(idx + 1).padStart(2, "0")}</td>
+            <td class="py-3 px-4">
+              <span class="font-mono font-bold text-slate-900">${formatDateBR(au.data)}</span>
+              <span class="text-xs text-slate-400 block">${getWeekdayName(au.data)}</span>
+            </td>
+            <td class="py-3 px-4 text-xs text-slate-600">${escapeHtml(au.horario || "-")}</td>
+            <td class="py-3 px-4 font-semibold text-slate-800">${escapeHtml(au.tema || "Aula Regular")}</td>
+            <td class="py-3 px-4">
+              <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${done ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-amber-50 text-amber-800 border border-amber-200"}">
+                ${done ? "Realizada" : "Planejada"}
+              </span>
+            </td>
+            <td class="py-3 px-4 text-right space-x-1 whitespace-nowrap">
+              <button onclick="irParaChamadaDaAula('${au.turmaId}', '${au.data}')" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white text-xs font-bold transition">Chamada</button>
+              <button onclick="openSingleAulaModal('${au.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50"><i class="fa-solid fa-pen text-xs"></i></button>
+              <button onclick="deleteAulaSemestre('${au.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"><i class="fa-solid fa-trash text-xs"></i></button>
+            </td>
+          </tr>
+        `;
       }).join("");
     };
 
-    // ==================== CHAMADA & PRESENÇA ====================
-    window.loadChamadaView = () => {
+    // ==================== CHAMADA INTERATIVA ====================
+    window.onChamadaTurmaOrDateChange = () => {
+      currentChamadaDirty = false;
+      currentChamadaDraft = {};
+      loadChamadaView();
+    };
+
+    window.onSelectChamadaAula = () => {
+      const sel = document.getElementById("chamada-aula-select");
+      const dateInp = document.getElementById("chamada-data");
+      if (!sel || !dateInp || sel.value === "__custom__") return;
+      dateInp.value = sel.value;
+      currentChamadaDirty = false;
+      currentChamadaDraft = {};
+      loadChamadaView();
+    };
+
+    window.setAlunoChamadaStatus = (alunoId, status) => {
+      currentChamadaDraft[alunoId] = status;
+      currentChamadaDirty = true;
+      const group = document.querySelector(`[data-chamada-group="${alunoId}"]`);
+      if (!group) return;
+      group.querySelectorAll("button[data-st]").forEach(btn => {
+        const code = btn.getAttribute("data-st");
+        const active = code === status;
+        btn.className = "px-3 py-1.5 rounded-lg text-xs font-mono font-extrabold transition " + (
+          active
+            ? (code === "P" ? "bg-emerald-600 text-white shadow-2xs" : code === "J" ? "bg-amber-500 text-white shadow-2xs" : "bg-rose-600 text-white shadow-2xs")
+            : "text-slate-600 hover:bg-white"
+        );
+      });
+    };
+
+    window.markAllChamada = (status = "P") => {
+      document.querySelectorAll("[data-chamada-group]").forEach(group => {
+        const alunoId = group.getAttribute("data-chamada-group");
+        if (alunoId) setAlunoChamadaStatus(alunoId, status);
+      });
+    };
+
+    window.openAlunoAvulsoChamadaModal = () => {
       const turmaId = document.getElementById("chamada-turma")?.value;
       const dataIso = document.getElementById("chamada-data")?.value || getTodayISO();
+      openAlunoModal(null, turmaId);
+      document.getElementById("aluno-tipo").value = "avulso";
+      toggleAlunoTipoFields();
+      document.getElementById("aluno-data-avulsa").value = dataIso;
+    };
+
+    // ==================== SALDO INICIAL & AJUSTE DO CAIXA ====================
+    window.openInitialBalanceModal = () => {
+      document.getElementById("input-initial-balance").value = Number(state.config.initialBalance || 0).toFixed(2);
+      openModal("modal-initial-balance");
+    };
+
+    window.saveInitialBalance = async () => {
+      const val = Number(document.getElementById("input-initial-balance").value || 0);
+      try {
+        await setDoc(doc(db, "gestao_itf_config", "geral"), { initialBalance: val }, { merge: true });
+        state.config.initialBalance = val;
+        refreshAllViews();
+        closeModal("modal-initial-balance");
+        showToast("Saldo inicial atualizado!");
+      } catch (err) {
+        handleFirestoreError(err, "salvar saldo inicial");
+      }
+    };
+
+    window.openAdjustCurrentBalanceModal = () => {
+      const curBal = getCurrentTotalBalance();
+      document.getElementById("adjust-system-balance").textContent = formatBRL(curBal);
+      document.getElementById("input-adjust-target").value = curBal.toFixed(2);
+      document.getElementById("input-adjust-date").value = getTodayISO();
+      document.getElementById("input-adjust-reason").value = "";
+      updateAdjustBalancePreview();
+      openModal("modal-adjust-balance");
+    };
+
+    window.updateAdjustBalancePreview = () => {
+      const curBal = getCurrentTotalBalance();
+      const target = Number(document.getElementById("input-adjust-target")?.value || 0);
+      const diff = Number((target - curBal).toFixed(2));
+      const el = document.getElementById("adjust-diff-value");
+      if (!el) return;
+      el.textContent = `${diff >= 0 ? "+" : ""}${formatBRL(diff)}`;
+      el.className = `font-mono font-extrabold ${diff >= 0 ? "text-emerald-700" : "text-rose-600"}`;
+    };
+
+    window.handleSaveAdjustBalance = async (e) => {
+      e.preventDefault();
+      const curBal = getCurrentTotalBalance();
+      const target = Number(document.getElementById("input-adjust-target").value || 0);
+      const diff = Number((target - curBal).toFixed(2));
+      const dateIso = document.getElementById("input-adjust-date").value || getTodayISO();
+      const reason = document.getElementById("input-adjust-reason").value.trim() || "Ajuste de conciliação de caixa";
+
+      if (Math.abs(diff) < 0.01) {
+        closeModal("modal-adjust-balance");
+        showToast("Nenhuma diferença a ajustar.", "info");
+        return;
+      }
+
+      try {
+        if (diff > 0) {
+          await addDoc(collection(db, "gestao_itf_entradas"), {
+            descricao: reason,
+            valor: diff,
+            data: dateIso,
+            categoria: "Outras Receitas",
+            forma: "Ajuste de Caixa"
+          });
+        } else {
+          await addDoc(collection(db, "gestao_itf_saidas"), {
+            descricao: reason,
+            valor: Math.abs(diff),
+            data: dateIso,
+            categoria: "Outros",
+            comprovante: null
+          });
+        }
+        closeModal("modal-adjust-balance");
+        showToast("Saldo do caixa ajustado com sucesso!");
+      } catch (err) {
+        handleFirestoreError(err, "ajustar saldo do caixa");
+      }
+    };
+
+    window.loadChamadaView = () => {
+      const turmaSel = document.getElementById("chamada-turma");
+      const turmaId = turmaSel?.value || state.turmas[0]?.id || "";
+      if (turmaSel && !turmaSel.value && turmaId) {
+        turmaSel.value = turmaId;
+      }
+      const dataInp = document.getElementById("chamada-data");
+      const dataIso = (dataInp?.value || getTodayISO()).trim();
+      if (dataInp && !dataInp.value) dataInp.value = dataIso;
+
+      const aulaSel = document.getElementById("chamada-aula-select");
       const tbody = document.getElementById("chamada-tbody");
-      const historyEl = document.getElementById("chamada-dates-history");
       const infoBox = document.getElementById("chamada-aula-info");
       const delBtn = document.getElementById("btn-delete-chamada-date");
       if (!tbody) return;
 
-      const aulaScheduled = state.aulasSemestre.find(a => a.turmaId === turmaId && a.data === dataIso);
+      const contextKey = `${turmaId}_${dataIso}`;
+      if (contextKey !== currentChamadaContextKey) {
+        currentChamadaContextKey = contextKey;
+        currentChamadaDraft = {};
+        currentChamadaDirty = false;
+      }
+
+      const aulasTurmaSorted = state.aulasSemestre
+        .filter(a => a.turmaId === turmaId)
+        .sort((a, b) => (a.data || "").localeCompare(b.data || ""));
+
+      if (aulaSel) {
+        const savedSet = new Set(state.chamadas.filter(c => c.turmaId === turmaId).map(c => c.data));
+        const optionsHtml = aulasTurmaSorted.map((au, idx) => {
+          const checkMark = savedSet.has(au.data) ? " ✓" : "";
+          const label = `Aula #${String(idx + 1).padStart(2, "0")} • ${formatDateBR(au.data)} — ${au.tema || "Aula Regular"}${checkMark}`;
+          return `<option value="${au.data}">${escapeHtml(label)}</option>`;
+        });
+        optionsHtml.push(`<option value="__custom__">Data avulsa / fora do cronograma (${formatDateBR(dataIso)})</option>`);
+        aulaSel.innerHTML = optionsHtml.join("");
+        aulaSel.value = aulasTurmaSorted.some(a => a.data === dataIso) ? dataIso : "__custom__";
+      }
+
+      const aulaScheduled = aulasTurmaSorted.find(a => a.data === dataIso);
       if (infoBox) {
         if (aulaScheduled) {
           infoBox.classList.remove("hidden");
@@ -4754,35 +4370,11 @@
         }
       }
 
-      const existingChamada = state.chamadas.find(c => c.turmaId === turmaId && c.data === dataIso);
+      const overrideDoc = (lastSavedChamadaOverride && lastSavedChamadaOverride.id === contextKey)
+        ? lastSavedChamadaOverride
+        : null;
+      const existingChamada = overrideDoc || state.chamadas.find(c => c.id === contextKey || (c.turmaId === turmaId && c.data === dataIso));
       if (delBtn) delBtn.classList.toggle("hidden", !existingChamada);
-
-      if (historyEl) {
-        const allDatesSet = new Set([
-          ...state.chamadas.filter(c => c.turmaId === turmaId).map(c => c.data),
-          ...state.aulasSemestre.filter(a => a.turmaId === turmaId).map(a => a.data)
-        ]);
-        const sortedDates = [...allDatesSet].filter(Boolean).sort();
-        const savedDates = new Set(state.chamadas.filter(c => c.turmaId === turmaId).map(c => c.data));
-
-        historyEl.innerHTML = sortedDates.length
-          ? sortedDates.map(dt => {
-              const isSelected = dt === dataIso;
-              const isSaved = savedDates.has(dt);
-              return `
-                <button type="button" onclick="document.getElementById('chamada-data').value='${dt}'; loadChamadaView();" class="px-2.5 py-1 rounded-lg font-mono text-xs font-bold border transition ${
-                  isSelected
-                    ? "bg-obsidian-900 text-white border-obsidian-900"
-                    : isSaved
-                      ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
-                      : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
-                }">
-                  ${formatDateBR(dt)}${isSaved ? " ✓" : ""}
-                </button>
-              `;
-            }).join("")
-          : `<span class="text-xs text-slate-400">Nenhuma aula registrada ainda.</span>`;
-      }
 
       const alunos = state.alunos
         .filter(a => {
@@ -4800,10 +4392,12 @@
         return;
       }
 
-      currentChamadaDraft = {};
+      const nextDraft = {};
       tbody.innerHTML = alunos.map(al => {
-        const st = existingChamada?.registros?.[al.id] || "P";
-        currentChamadaDraft[al.id] = st;
+        const st = (currentChamadaDirty && currentChamadaDraft[al.id])
+          ? currentChamadaDraft[al.id]
+          : (existingChamada?.registros?.[al.id] || "P");
+        nextDraft[al.id] = st;
         const att = getAlunoAttendanceStats(al.id, turmaId);
         const btnClass = (code) => "px-3 py-1.5 rounded-lg text-xs font-mono font-extrabold transition " + (
           st === code
@@ -4834,38 +4428,64 @@
           </tr>
         `;
       }).join("");
-    };
-
-    window.setAlunoChamadaStatus = (alunoId, status) => {
-      currentChamadaDraft[alunoId] = status;
-      const group = document.querySelector(`[data-chamada-group="${alunoId}"]`);
-      if (!group) return;
-      group.querySelectorAll("button").forEach(btn => {
-        const st = btn.dataset.st;
-        const active = st === status;
-        btn.className = "px-3 py-1.5 rounded-lg text-xs font-mono font-extrabold transition " + (
-          active
-            ? (st === "P" ? "bg-emerald-600 text-white shadow-2xs" : st === "J" ? "bg-amber-500 text-white shadow-2xs" : "bg-rose-600 text-white shadow-2xs")
-            : "text-slate-600 hover:bg-white"
-        );
-      });
-    };
-
-    window.markAllChamada = (status) => {
-      Object.keys(currentChamadaDraft).forEach(id => setAlunoChamadaStatus(id, status));
+      currentChamadaDraft = nextDraft;
     };
 
     window.saveChamada = async () => {
-      const turmaId = document.getElementById("chamada-turma").value;
-      const dataIso = document.getElementById("chamada-data").value || getTodayISO();
-      if (!turmaId) return;
-      const docId = `${turmaId}_${dataIso}`;
-      try {
-        await setDoc(doc(db, "gestao_itf_chamadas", docId), {
-          turmaId,
-          data: dataIso,
-          registros: { ...currentChamadaDraft }
+      const turmaSel = document.getElementById("chamada-turma");
+      const dataInp = document.getElementById("chamada-data");
+      const turmaId = (turmaSel?.value || (currentChamadaContextKey ? currentChamadaContextKey.split("_")[0] : "") || state.turmas[0]?.id || "").trim();
+      const dataIso = (dataInp?.value || (currentChamadaContextKey ? currentChamadaContextKey.split("_")[1] : "") || getTodayISO()).trim();
+
+      if (!turmaId) {
+        showToast("Selecione uma turma antes de salvar a chamada.", "error");
+        return;
+      }
+
+      const registrosToSave = {};
+      document.querySelectorAll("[data-chamada-group]").forEach(group => {
+        const alunoId = group.getAttribute("data-chamada-group");
+        if (!alunoId) return;
+        let domStatus = null;
+        group.querySelectorAll("button[data-st]").forEach(btn => {
+          if (btn.classList.contains("text-white")) {
+            domStatus = btn.getAttribute("data-st");
+          }
         });
+        registrosToSave[alunoId] = domStatus || currentChamadaDraft[alunoId] || "P";
+      });
+
+      if (!Object.keys(registrosToSave).length) {
+        showToast("Nenhum aluno listado para salvar nesta chamada.", "info");
+        return;
+      }
+
+      const docId = `${turmaId}_${dataIso}`;
+      const payload = {
+        turmaId,
+        data: dataIso,
+        registros: registrosToSave,
+        updatedAt: new Date().toISOString()
+      };
+
+      const savedDoc = { id: docId, ...payload };
+      lastSavedChamadaOverride = savedDoc;
+      currentChamadaContextKey = docId;
+      currentChamadaDraft = { ...registrosToSave };
+      currentChamadaDirty = false;
+
+      const existingIdx = state.chamadas.findIndex(c => c.id === docId);
+      if (existingIdx >= 0) {
+        state.chamadas[existingIdx] = savedDoc;
+      } else {
+        state.chamadas.push(savedDoc);
+      }
+
+      try {
+        await setDoc(doc(db, "gestao_itf_chamadas", docId), payload);
+        if (turmaSel) turmaSel.value = turmaId;
+        if (dataInp) dataInp.value = dataIso;
+        refreshAllViews();
         showToast("Chamada salva com sucesso!");
       } catch (err) {
         handleFirestoreError(err, "salvar chamada");
