@@ -2033,9 +2033,15 @@
           <label class="block text-xs font-bold text-slate-600 mb-1.5">Observação</label>
           <input type="text" id="pag-obs" placeholder="Ex: Pago via PIX com desconto" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500">
         </div>
-        <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
-          <button type="button" onclick="closeModal('modal-pagamento')" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold">Cancelar</button>
-          <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm">Salvar Baixa</button>
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+          <button type="button" id="btn-delete-pagamento" onclick="deletePagamentoRegistro()" class="hidden inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs sm:text-sm font-semibold transition">
+            <i class="fa-solid fa-trash-can"></i>
+            <span>Excluir Registro</span>
+          </button>
+          <div class="flex items-center gap-2 ml-auto">
+            <button type="button" onclick="closeModal('modal-pagamento')" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold">Cancelar</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm">Salvar Baixa</button>
+          </div>
         </div>
       </form>
     </div>
@@ -5191,8 +5197,41 @@
 
       document.getElementById("pag-forma").value = existing?.forma || "PIX";
       document.getElementById("pag-obs").value = existing?.obs || "";
+      document.getElementById("btn-delete-pagamento")?.classList.toggle("hidden", !existing);
       onPagStatusChange();
       openModal("modal-pagamento");
+    };
+
+    window.deletePagamentoRegistro = (customAlunoId = null, customMesKey = null) => {
+      const alunoId = customAlunoId || document.getElementById("pag-aluno-id")?.value;
+      const mesKey = customMesKey || document.getElementById("pag-mes-key")?.value;
+      if (!alunoId || !mesKey) return;
+
+      const docId = `${alunoId}_${mesKey}`;
+      const existing = state.pagamentos[docId];
+      if (!existing) {
+        showToast("Nenhum registro salvo para excluir neste mês.", "info");
+        return;
+      }
+
+      const aluno = state.alunos.find(a => a.id === alunoId);
+      const nomeAluno = aluno?.nome || existing.alunoNome || "Aluno";
+
+      openConfirmModal(
+        "Excluir Registro de Mensalidade",
+        `Deseja remover o registro de mensalidade de ${nomeAluno} (${formatDateBR(mesKey)})? O mês voltará ao status Pendente e o valor será estornado do caixa.`,
+        async () => {
+          try {
+            await deleteDoc(doc(db, "gestao_itf_pagamentos", docId));
+            delete state.pagamentos[docId];
+            closeModal("modal-pagamento");
+            refreshAllViews();
+            showToast("Registro de mensalidade excluído!");
+          } catch (err) {
+            handleFirestoreError(err, "excluir mensalidade");
+          }
+        }
+      );
     };
 
     window.handleSavePagamento = async (e) => {
@@ -5843,6 +5882,7 @@
             <div class="flex items-center gap-1.5 shrink-0">
               <span class="font-mono font-bold text-sm text-emerald-600 mr-1">${formatBRL(p.valor)}</span>
               ${canEditPag ? `<button onclick="openPagamentoModal('${p.alunoId}', '${refMes}', '${refAno}')" class="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 transition" title="Editar mensalidade"><i class="fa-solid fa-pen text-xs"></i></button>` : ""}
+              ${canEditPag ? `<button onclick="deletePagamentoRegistro('${p.alunoId}', '${p.mesKey}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="Excluir registro de mensalidade"><i class="fa-solid fa-trash text-xs"></i></button>` : ""}
             </div>
           </div>
         `;
