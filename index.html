@@ -3773,6 +3773,19 @@
       return { avg, count, passed, crit };
     }
 
+    function isAlunoDesistente(alunoId) {
+      return Object.values(state.pagamentos).some(
+        p => p.alunoId === alunoId && p.status === "desistiu"
+      );
+    }
+
+    function isAlunoAtivoEfetivo(aluno) {
+      if (!aluno) return false;
+      if (aluno.status === "inativo") return false;
+      if (isAlunoDesistente(aluno.id)) return false;
+      return true;
+    }
+
     // ==================== CÁLCULO DE FREQUÊNCIA (JUSTIFICADO = PRESENTE) ====================
     function getAlunoAttendanceStats(alunoId, turmaId) {
       const crit = getTurmaApprovalCriteria(turmaId);
@@ -3928,13 +3941,18 @@
             ? aulasTurma.every(au => chamadasDates.has(au.data))
             : false;
 
+          const desistente = isAlunoDesistente(a.id);
+          const ativoEfetivo = isAlunoAtivoEfetivo(a);
           const reprovadoFalta = st.total > 0 && !st.approved;
           const reprovadoNota = gStats.crit.useGradeApproval && gStats.avg !== null && !gStats.passed;
 
           let situacaoLabel = "Em curso";
           let situacaoClass = "bg-sky-50 text-sky-700 border border-sky-200";
 
-          if (reprovadoFalta) {
+          if (desistente) {
+            situacaoLabel = "Desistiu";
+            situacaoClass = "bg-rose-50 text-rose-700 border border-rose-200";
+          } else if (reprovadoFalta) {
             situacaoLabel = "Reprovado (Falta)";
             situacaoClass = "bg-rose-50 text-rose-700 border border-rose-200";
           } else if (reprovadoNota) {
@@ -3961,8 +3979,8 @@
                 </span>
               </td>
               <td class="py-3 px-4 whitespace-nowrap">
-                <span class="px-2.5 py-0.5 rounded-md text-[11px] font-semibold ${a.status === "inativo" ? "bg-slate-100 text-slate-500" : "bg-emerald-50/80 text-emerald-700"}">
-                  ${a.status === "inativo" ? "Inativo" : "Ativo"}
+                <span class="px-2.5 py-0.5 rounded-md text-[11px] font-semibold ${!ativoEfetivo ? "bg-slate-100 text-slate-500" : "bg-emerald-50/80 text-emerald-700"}">
+                  ${!ativoEfetivo ? "Inativo" : "Ativo"}
                 </span>
               </td>
               <td class="py-3 px-4 text-center whitespace-nowrap">
@@ -4036,7 +4054,7 @@
       const allAlunosTurma = state.alunos
         .filter(a => a.turmaId === activeTurma.id)
         .sort((a, b) => (a.nome || "").localeCompare(b.nome || ""));
-      const activeCount = allAlunosTurma.filter(a => a.status !== "inativo").length;
+      const activeCount = allAlunosTurma.filter(a => isAlunoAtivoEfetivo(a)).length;
       const countAulas = state.aulasSemestre.filter(a => a.turmaId === activeTurma.id).length;
 
       const filteredAlunos = query
@@ -4768,7 +4786,7 @@
 
       const alunos = state.alunos
         .filter(a => {
-          if (a.turmaId !== turmaId || a.status === "inativo") return false;
+          if (a.turmaId !== turmaId || !isAlunoAtivoEfetivo(a)) return false;
           if (a.tipo === "avulso") {
             return a.dataAvulsa === dataIso || Boolean(existingChamada?.registros?.[a.id]);
           }
@@ -5010,7 +5028,7 @@
         : `Data: ${formatDateBR(selected.data)} • Nota Máx: ${selected.notaMax ?? 10} ${selected.descricao ? "• " + selected.descricao : ""}`;
       document.getElementById("btn-save-entregas").classList.remove("hidden");
 
-      const alunos = state.alunos.filter(al => al.turmaId === turmaId && al.status !== "inativo")
+      const alunos = state.alunos.filter(al => al.turmaId === turmaId && isAlunoAtivoEfetivo(al))
         .sort((a, b) => (a.nome || "").localeCompare(b.nome || ""));
 
       if (!alunos.length) {
@@ -5383,7 +5401,7 @@
       const obs = document.getElementById("bulk-sc-obs").value.trim() || "Mês sem cobrança (em lote)";
       const mesKey = `${ano}-${mes}`;
 
-      let alunosAlvo = state.alunos.filter(a => a.status !== "inativo" && a.tipo !== "avulso");
+      let alunosAlvo = state.alunos.filter(a => isAlunoAtivoEfetivo(a) && a.tipo !== "avulso");
       if (turmaFilter && turmaFilter !== "all") {
         alunosAlvo = alunosAlvo.filter(a => a.turmaId === turmaFilter);
       }
@@ -5451,7 +5469,7 @@
           if (a.tipo === "avulso") return false;
           if (turmaFilter !== "all" && a.turmaId !== turmaFilter) return false;
           const hasYearHistory = MONTHS_PT.some(m => Boolean(state.pagamentos[`${a.id}_${ano}-${m.num}`]));
-          return a.status !== "inativo" || hasYearHistory;
+          return isAlunoAtivoEfetivo(a) || hasYearHistory;
         })
         .sort((a, b) => (a.nome || "").localeCompare(b.nome || ""));
 
@@ -5899,7 +5917,7 @@
       const ano = document.getElementById("dash-filter-ano")?.value || String(new Date().getFullYear());
       const mesKey = `${ano}-${mes}`;
 
-      const alunosAtivos = state.alunos.filter(a => a.status !== "inativo" && a.tipo !== "avulso" && (turmaFilter === "all" || a.turmaId === turmaFilter));
+      const alunosAtivos = state.alunos.filter(a => isAlunoAtivoEfetivo(a) && a.tipo !== "avulso" && (turmaFilter === "all" || a.turmaId === turmaFilter));
       document.getElementById("kpi-alunos").textContent = alunosAtivos.length;
       document.getElementById("kpi-turmas-count").innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Em ${state.turmas.length} turmas cadastradas`;
 
@@ -5919,7 +5937,7 @@
       const ativFiltered = state.atividades.filter(a => validTurmaIds.has(a.turmaId) && (turmaFilter === "all" || a.turmaId === turmaFilter));
       let totalEntregasPossiveis = 0, totalEntregues = 0;
       ativFiltered.forEach(at => {
-        const alTurma = state.alunos.filter(al => al.turmaId === at.turmaId && al.status !== "inativo");
+        const alTurma = state.alunos.filter(al => al.turmaId === at.turmaId && isAlunoAtivoEfetivo(al));
         totalEntregasPossiveis += alTurma.length;
         alTurma.forEach(al => { if (at.entregas?.[al.id]?.entregue) totalEntregues++; });
       });
@@ -6005,7 +6023,7 @@
         if (chartTurmas) chartTurmas.destroy();
         const labels = state.turmas.map(t => t.nome);
         const freqs = state.turmas.map(t => {
-          const alT = state.alunos.filter(a => a.turmaId === t.id && a.status !== "inativo");
+          const alT = state.alunos.filter(a => a.turmaId === t.id && isAlunoAtivoEfetivo(a));
           if (!alT.length) return 0;
           return Math.round(alT.reduce((acc, a) => acc + getAlunoAttendanceStats(a.id, t.id).percent, 0) / alT.length);
         });
@@ -6178,7 +6196,7 @@
       const tipo = document.getElementById("pdf-chamada-tipo").value;
       const titulo = document.getElementById("pdf-chamada-titulo").value.trim() || "LISTA DE CHAMADA E PRESENÇA";
       const periodo = document.getElementById("pdf-chamada-periodo").value.trim() || String(new Date().getFullYear());
-      const alunos = state.alunos.filter(a => a.turmaId === turmaId && a.status !== "inativo")
+      const alunos = state.alunos.filter(a => a.turmaId === turmaId && isAlunoAtivoEfetivo(a))
         .sort((a, b) => (a.nome || "").localeCompare(b.nome || ""));
 
       if (!alunos.length) {
